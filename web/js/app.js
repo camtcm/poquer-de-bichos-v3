@@ -171,6 +171,7 @@ const acciones = {
   },
   salirVoz: () => voz.desactivar(),
   escucharVoz: () => {}, // el clic ya desbloquea el sonido
+  reiniciarVoz: () => voz.reiniciar(),
   alternarMicrofono: () => voz.alternarMicrofono(),
   alternarPanelVoz: () => (app.ui.vozAbierta = !app.ui.vozAbierta),
 

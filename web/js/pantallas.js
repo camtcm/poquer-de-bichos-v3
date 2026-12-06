@@ -451,17 +451,9 @@ function panelVoz(app, voz) {
         🎙 Unirse a la voz${enVoz.length ? ` <span class="chat__sin-leer">${enVoz.length}</span>` : ""}
       </button>`;
   }
-  const conexiones = voz.conexiones();
   const filas = enVoz
     .filter((id) => id !== sala.tuId)
-    .map((id) => {
-      const c = conexiones.find((x) => x.id === id);
-      const estado = !c ? "conectando…"
-        : c.estado === "connected" ? (c.ruta?.tipo === "turn" ? `por TURN (${c.ruta.protocolo})` : "directa")
-        : c.estado === "failed" ? "no se pudo conectar"
-        : "conectando…";
-      return `<li data-voz-id="${id}"><strong>${nombre(id)}</strong> <span class="suave">${estado}</span></li>`;
-    });
+    .map((id) => `<li data-voz-id="${id}"><strong>${nombre(id)}</strong> <span class="suave">${estadoVoz(voz.conexion(id), voz.turn)}</span></li>`);
   return `
     <section class="panel voz" aria-label="Chat de voz">
       <div class="voz__fila">
@@ -474,10 +466,22 @@ function panelVoz(app, voz) {
       ${
         ui.vozAbierta
           ? `<ul class="voz__lista">${filas.join("") || '<li class="suave">Nadie más en la voz.</li>'}</ul>
-             <p class="suave pequeno">TURN: ${voz.turn ?? "no configurado"}${voz.soloTurn ? " (forzado)" : ""}</p>`
+             <p class="suave pequeno">TURN: ${voz.turn ?? "no configurado"}${voz.soloTurn ? " (forzado)" : ""}</p>
+             <button class="boton boton--texto" data-accion="reiniciarVoz">Reconectar voz</button>`
           : ""
       }
     </section>`;
+}
+
+// Texto del estado de una conexión de voz
+function estadoVoz(c, turn) {
+  if (c.estado === "connected") return c.ruta?.tipo === "turn" ? `por TURN (${c.ruta.protocolo})` : "directa";
+  // tras dos intentos fallidos lo más probable es que entre esas dos redes no haya camino directo
+  if (c.intentos >= 2) return turn ? "no conecta ni por TURN" : "sin camino directo: hace falta TURN";
+  if (c.estado === "esperando") return "esperando su oferta…";
+  if (c.estado === "disconnected") return "se cortó, reconectando…";
+  if (c.estado === "failed") return "falló, reintentando…";
+  return c.intentos ? `conectando… (intento ${c.intentos + 1})` : "conectando…";
 }
 
 // Reglas
