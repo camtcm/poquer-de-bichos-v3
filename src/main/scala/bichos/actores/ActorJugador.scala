@@ -50,6 +50,9 @@ object ActorJugador:
               case (Right(Comando.Salir), Some(ref))         => ref ! ActorSala.Mensaje.Salir(yo)
               case (Right(Comando.Jugar(accion)), Some(ref)) => ref ! ActorSala.Mensaje.Jugar(yo, accion)
               case (Right(Comando.Chat(texto)), Some(ref))   => ref ! ActorSala.Mensaje.Chat(yo, texto)
+              case (Right(Comando.ElegirTiempo(s)), Some(ref)) => ref ! ActorSala.Mensaje.ElegirTiempo(yo, s)
+              case (Right(Comando.Voz(activa)), Some(ref))   => ref ! ActorSala.Mensaje.Voz(yo, activa)
+              case (Right(Comando.Senal(para, datos)), Some(ref)) => ref ! ActorSala.Mensaje.Senal(yo, para, datos)
               case (Right(_), Some(_)) =>
                 salida ! ujson.write(Json.error("Ya estás en una sala."))
             Behaviors.same

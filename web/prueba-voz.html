@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba de red para la voz · Póquer de Bichos</title>
+  <link rel="icon" href="img/icono.svg">
+  <link rel="stylesheet" href="css/tema.css">
+  <link rel="stylesheet" href="css/estilos.css">
+  <style>
+    .prueba { max-width: 640px; margin: 0 auto; display: grid; gap: 14px; }
+    .resultado { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .resultado li { padding: 10px 12px; border-radius: var(--radio); background: var(--color-mesa); }
+    .bien { color: var(--color-verdad); font-weight: 700; }
+    .mal { color: var(--color-mentira); font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main id="app" class="prueba">
+    <h1>Prueba de red para la voz</h1>
+    <p class="suave">Ábrela desde la red que quieras probar (Wi-Fi de la universidad, datos móviles…). No usa el micrófono:
+      solo pregunta a los servidores STUN y TURN qué caminos hay para el audio.</p>
+    <button class="boton boton--primario" id="probar">Probar esta red</button>
+    <ul class="resultado" id="resultado"></ul>
+    <p class="suave pequeno" id="conclusion"></p>
+    <a href="/">Volver al juego</a>
+  </main>
+  <script type="module">
+    const ESPERA = 6000; // ms juntando candidatos
+    const resultado = document.getElementById("resultado");
+    const conclusion = document.getElementById("conclusion");
+
+    document.getElementById("probar").onclick = async () => {
+      resultado.innerHTML = "<li>Probando…</li>";
+      conclusion.textContent = "";
+      const configuracion = await fetch("/voz/servidores").then((r) => r.json());
+      const pc = new RTCPeerConnection({ iceServers: configuracion.iceServers });
+      pc.createDataChannel("prueba");
+      const tipos = { host: [], srflx: [], relay: [] };
+      pc.onicecandidate = (e) => {
+        const c = e.candidate;
+        if (c && tipos[c.type]) tipos[c.type].push(`${c.protocol}${c.relayProtocol ? " vía " + c.relayProtocol : ""}`);
+      };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((r) => setTimeout(r, ESPERA));
+      pc.close();
+
+      const fila = (ok, titulo, detalle) =>
+        `<li><span class="${ok ? "bien" : "mal"}">${ok ? "Sí" : "No"}</span> · <strong>${titulo}</strong><br><span class="suave pequeno">${detalle}</span></li>`;
+      const stun = tipos.srflx.length > 0;
+      const turn = tipos.relay.length > 0;
+      resultado.innerHTML = [
+        fila(stun, "STUN responde (UDP sale a Internet)", stun ? "Se puede intentar la conexión directa." : "Esta red bloquea UDP o el STUN no responde."),
+        fila(turn, "TURN disponible", configuracion.turn
+          ? (turn ? `Proveedor: ${configuracion.turn}. Caminos: ${[...new Set(tipos.relay)].join(", ")}.` : `Proveedor: ${configuracion.turn}, pero no respondió desde esta red.`)
+          : "El servidor no tiene TURN configurado."),
+      ].join("");
+      conclusion.textContent = turn
+        ? "Con TURN disponible la voz debería funcionar aunque la conexión directa falle. Para confirmarlo, juega con ?turn al final de la dirección: así se obliga a usar el TURN."
+        : stun
+          ? "Sin TURN, la voz solo funcionará si la conexión directa entre los dos dispositivos es posible. En redes de universidad o datos móviles eso a menudo falla: configura un TURN."
+          : "En esta red la voz necesita un TURN que funcione por TCP o TLS (puerto 443).";
+    };
+  </script>
+</body>
+</html>

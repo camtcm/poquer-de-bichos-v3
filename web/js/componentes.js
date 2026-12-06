@@ -39,20 +39,34 @@ export function penalizaciones(lista) {
   return `<div class="penalizaciones">${fichas.join("") || '<span class="suave pequeno">Sin penalizaciones</span>'}</div>`;
 }
 
-export function panelRival(jugador, { enTurno, conectado }) {
-  const clases = ["panel", "rival"];
-  if (enTurno) clases.push("rival--turno");
-  if (!conectado) clases.push("rival--ausente");
+// Un jugador sentado a la mesa. Con elegible se puede tocar para darle la carta
+export function asiento(jugador, opciones = {}) {
+  const { posicion = "", enTurno, conectado = true, conReloj, elegible, elegido, enVoz, tu } = opciones;
+  const clases = ["asiento"];
+  if (posicion) clases.push(`asiento--${posicion}`);
+  if (enTurno) clases.push("asiento--turno");
+  if (!conectado) clases.push("asiento--ausente");
+  if (elegible) clases.push("asiento--elegible");
+  if (elegido) clases.push("asiento--elegido");
+  const nombre = limpiar(jugador.nombre);
+  const accion = elegible
+    ? `data-accion="elegirReceptor" data-id="${jugador.id}" role="button" aria-pressed="${Boolean(elegido)}" title="Elegir a ${nombre}"`
+    : "";
+  // un abanico de dorsos, como máximo 8
+  const dorsos = '<span class="dorso"></span>'.repeat(Math.min(jugador.cartasEnMano, 8));
   return `
-    <article class="${clases.join(" ")}">
-      <div class="rival__nombre">
-        ${limpiar(jugador.nombre)}
-        ${enTurno ? '<span class="etiqueta etiqueta--turno">Su turno</span>' : ""}
-        ${conectado ? "" : '<span class="etiqueta etiqueta--aviso">Desconectado</span>'}
+    <div class="${clases.join(" ")}" ${accion}>
+      <div class="asiento__avatar" ${conReloj ? "data-reloj" : ""} data-voz-id="${jugador.id}">
+        <span>${limpiar(jugador.nombre.charAt(0).toUpperCase())}</span>
       </div>
-      <div class="suave pequeno">${jugador.cartasEnMano} ${jugador.cartasEnMano === 1 ? "carta" : "cartas"} en mano</div>
+      <div class="asiento__nombre">
+        ${nombre}${tu ? ' <span class="suave pequeno">(tú)</span>' : ""}
+        ${enVoz ? '<span class="icono-voz" title="En el chat de voz" aria-label="En el chat de voz">🎙</span>' : ""}
+      </div>
+      ${tu ? "" : `<div class="asiento__cartas" title="${jugador.cartasEnMano} cartas en mano"><span class="abanico">${dorsos}</span>${jugador.cartasEnMano}</div>`}
+      ${conectado ? "" : '<span class="etiqueta etiqueta--aviso">Desconectado</span>'}
       ${penalizaciones(jugador.penalizaciones)}
-    </article>`;
+    </div>`;
 }
 
 // si un jugador trae motivo, su botón sale desactivado

@@ -2,6 +2,7 @@
 
 import { conectar, sesion } from "./conexion.js";
 import { dibujar } from "./pantallas.js";
+import { crearVoz } from "./voz.js";
 
 const raiz = document.getElementById("app");
 const TIEMPO_AVISO = 4000; // ms
@@ -10,6 +11,7 @@ const app = {
   conectado: false,
   sala: null, // último estado del servidor
   aviso: null, // error temporal
+  reloj: null, // { vence, total } en ms de performance.now()
   recuperable: null, // { codigo, ficha } de una pestaña cerrada
   ui: {
     nombre: "",
@@ -24,8 +26,16 @@ const app = {
     chatAbierto: false,
     chatVisto: 0, // último mensaje leído
     rondaNueva: false, // anima la carta revelada
+    vozAbierta: false, // panel con el detalle de la voz
   },
 };
+
+// La voz manda sus señales por el mismo WebSocket
+const voz = crearVoz({
+  enviarSenal: (para, datos) => enviar({ tipo: "senal", para, datos }),
+  avisarServidor: (activa) => enviar({ tipo: "voz", activa }),
+  alCambiar: () => render(),
+});
 
 // Mensajes del servidor
 
@@ -39,7 +49,11 @@ const enviar = conectar({
     switch (mensaje.tipo) {
       case "sesion":
         sesion.guardar(mensaje.codigo, mensaje.ficha);
+        voz.reanudar(); // si se reconectó con la voz activa, la vuelve a pedir
         break;
+      case "senal":
+        voz.recibirSenal(mensaje.de, mensaje.datos);
+        return; // no cambia la pantalla
       case "estado":
         recibirEstado(mensaje);
         break;
@@ -48,6 +62,8 @@ const enviar = conectar({
         if (app.sala) sesion.borrar();
         else sesion.olvidar();
         app.sala = null;
+        app.reloj = null;
+        voz.desactivar({ avisar: false });
         mostrarAviso(mensaje.mensaje);
         break;
       case "aviso":
@@ -74,7 +90,10 @@ function recibirEstado(nuevo) {
   // Con el chat abierto los mensajes cuentan como leídos
   if (!app.sala || app.ui.chatAbierto) app.ui.chatVisto = ultimoMensaje(nuevo);
   app.ui.rondaNueva = Boolean(anterior && actual && anterior.ronda !== actual.ronda);
+  // el servidor manda cuánto falta; aquí se convierte a la hora de este navegador
+  app.reloj = nuevo.reloj ? { vence: performance.now() + nuevo.reloj.restante, total: nuevo.reloj.total * 1000 } : null;
   app.sala = nuevo;
+  voz.actualizar(nuevo.tuId, nuevo.enVoz ?? []);
 }
 
 // Número del último mensaje del chat (0 si no hay)
@@ -142,6 +161,19 @@ const acciones = {
     enfocarChat();
   },
 
+  elegirTiempo: (datos) => enviar({ tipo: "tiempo", segundos: Number(datos.segundos) }),
+
+  unirseVoz() {
+    voz.activar().catch((error) => {
+      mostrarAviso(error.name === "NotAllowedError" ? "Necesitas dar permiso al micrófono." : error.message);
+      render();
+    });
+  },
+  salirVoz: () => voz.desactivar(),
+  escucharVoz: () => {}, // el clic ya desbloquea el sonido
+  alternarMicrofono: () => voz.alternarMicrofono(),
+  alternarPanelVoz: () => (app.ui.vozAbierta = !app.ui.vozAbierta),
+
   abrirReglas: () => (app.ui.reglas = true),
   cerrarReglas: () => (app.ui.reglas = false),
   pedirFin: () => (app.ui.confirmarFin = true),
@@ -158,6 +190,8 @@ const acciones = {
 };
 
 raiz.addEventListener("click", (evento) => {
+  prepararSonido();
+  voz.desbloquear();
   const elemento = evento.target.closest("[data-accion]");
   if (!elemento || elemento.disabled) return;
   // Clic en el fondo cierra las reglas; clic dentro, no
@@ -190,8 +224,9 @@ function render() {
   const desplazamiento = document.getElementById("mano")?.scrollLeft ?? 0;
 
   app.recuperable = app.sala ? null : sesion.recuperable();
-  raiz.innerHTML = dibujar(app);
+  raiz.innerHTML = dibujar(app, voz);
   app.ui.rondaNueva = false;
+  actualizarReloj();
 
   const campo = campoActivo && document.getElementById(campoActivo);
   if (campo) {
@@ -203,6 +238,54 @@ function render() {
   if (mensajes) mensajes.scrollTop = mensajes.scrollHeight;
   const mano = document.getElementById("mano");
   if (mano) mano.scrollLeft = desplazamiento;
+}
+
+// Reloj y voz: se actualizan solos sin redibujar toda la pantalla
+
+const INTERVALO_RELOJ = 200; // ms
+let ultimoPitido = null;
+
+setInterval(() => {
+  actualizarReloj();
+  document.querySelectorAll("[data-voz-id]").forEach((el) => {
+    el.classList.toggle("hablando", voz.activa && voz.hablando(el.dataset.vozId));
+  });
+}, INTERVALO_RELOJ);
+
+function actualizarReloj() {
+  if (!app.reloj) return;
+  const restante = Math.max(0, app.reloj.vence - performance.now());
+  const segundos = Math.ceil(restante / 1000);
+  const urgente = restante <= 5000;
+  if (!urgente) ultimoPitido = null;
+  document.querySelectorAll("[data-reloj]").forEach((el) => {
+    el.style.setProperty("--progreso", restante / app.reloj.total);
+    el.classList.toggle("urgente", urgente);
+  });
+  document.querySelectorAll("[data-reloj-texto]").forEach((el) => (el.textContent = `${segundos} s`));
+  // en los últimos segundos suena un pitido para quien debe decidir
+  const meToca = app.sala?.partida?.turno === app.sala?.tuId;
+  if (meToca && urgente && segundos > 0 && segundos !== ultimoPitido) {
+    ultimoPitido = segundos;
+    pitido(segundos <= 2 ? 880 : 660);
+  }
+}
+
+// El navegador solo deja sonar después de un clic
+let sonido = null;
+function prepararSonido() {
+  if (!sonido && window.AudioContext) sonido = new AudioContext();
+}
+function pitido(frecuencia) {
+  if (!sonido) return;
+  const oscilador = sonido.createOscillator();
+  const volumen = sonido.createGain();
+  oscilador.frequency.value = frecuencia;
+  volumen.gain.setValueAtTime(0.15, sonido.currentTime);
+  volumen.gain.exponentialRampToValueAtTime(0.001, sonido.currentTime + 0.15);
+  oscilador.connect(volumen).connect(sonido.destination);
+  oscilador.start();
+  oscilador.stop(sonido.currentTime + 0.15);
 }
 
 render();

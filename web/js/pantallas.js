@@ -1,17 +1,18 @@
 // Cada pantalla recibe app y devuelve HTML
 
 import { bicho } from "./bichos.js";
-import { carta, reverso, penalizaciones, panelRival, selectorJugador, selectorBicho, limpiar } from "./componentes.js";
+import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar } from "./componentes.js";
 
 const MIN_JUGADORES = 4;
 const MAX_JUGADORES = 6;
 
-export function dibujar(app) {
+export function dibujar(app, voz) {
   const pantalla = !app.sala ? pantallaInicio(app) : !app.sala.partida ? pantallaSala(app) : app.sala.partida.final ? pantallaFinal(app) : pantallaPartida(app);
   return `
     ${app.conectado ? "" : '<div class="sin-conexion" role="status">Sin conexión. Reconectando…</div>'}
     ${pantalla}
     ${app.sala ? chat(app) : ""}
+    ${app.sala ? panelVoz(app, voz) : ""}
     ${app.ui.reglas ? reglas() : ""}
     ${app.aviso ? `<div class="aviso" role="alert">${limpiar(app.aviso)}</div>` : ""}`;
 }
@@ -73,6 +74,7 @@ function pantallaSala(app) {
         ${m.id === sala.tuId ? '<span class="etiqueta">Tú</span>' : ""}
         ${m.id === sala.anfitrion ? '<span class="etiqueta">Anfitrión</span>' : ""}
         ${m.conectado ? "" : '<span class="etiqueta etiqueta--aviso">Desconectado</span>'}
+        ${(sala.enVoz ?? []).includes(m.id) ? '<span class="icono-voz" title="En el chat de voz">🎙</span>' : ""}
       </li>`
   );
   const vacios = Array(lugaresLibres).fill('<li class="panel vacio">Lugar libre</li>');
@@ -90,6 +92,7 @@ function pantallaSala(app) {
         <p class="sala__codigo">${sala.codigo}</p>
         <p class="suave pequeno">Comparte el código o el enlace para que tus amigos entren.</p>
         <div class="sala__acciones">
+          ${selectorTiempo(sala, soyAnfitrion)}
           <button class="boton" data-accion="copiarEnlace">${app.ui.enlaceCopiado ? "¡Enlace copiado!" : "Copiar enlace de invitación"}</button>
           ${
             soyAnfitrion
@@ -104,18 +107,55 @@ function pantallaSala(app) {
     </div>`;
 }
 
-// Partida
+// Tiempo por turno (lo decide el anfitrión antes de empezar)
+
+const TIEMPOS = [15, 30, 60, 0]; // 0 = sin límite
+const textoTiempo = (segundos) => (segundos ? `${segundos} s` : "Sin límite");
+
+function selectorTiempo(sala, soyAnfitrion) {
+  const actual = sala.segundosPorTurno ?? 0;
+  if (!soyAnfitrion) return `<p class="suave pequeno">Tiempo por turno: <strong>${textoTiempo(actual)}</strong></p>`;
+  const botones = TIEMPOS.map(
+    (s) => `<button class="opcion ${s === actual ? "opcion--elegida" : ""}" data-accion="elegirTiempo" data-segundos="${s}"
+              aria-pressed="${s === actual}">${textoTiempo(s)}</button>`
+  );
+  return `<div><div class="opciones__titulo">Tiempo por turno</div><div class="opciones">${botones.join("")}</div></div>`;
+}
+
+// Partida: la mesa al centro, los demás alrededor y tú abajo
+
+// orden de juego desde ti: el siguiente a tu izquierda, el último a tu derecha y el resto arriba
+function lugares(cantidad) {
+  if (cantidad === 1) return ["arriba"];
+  if (cantidad === 2) return ["izquierda", "derecha"];
+  return ["izquierda", ...Array(cantidad - 2).fill("arriba"), "derecha"];
+}
 
 function pantallaPartida(app) {
   const { sala, ui } = app;
   const partida = sala.partida;
   const yo = partida.jugadores.find((j) => j.id === sala.tuId);
   const conectado = (id) => sala.miembros.some((m) => m.id === id && m.conectado);
+  const enVoz = (id) => (sala.enVoz ?? []).includes(id);
   const meTocaOfrecer = partida.fase === "oferta" && partida.turno === sala.tuId;
+  const elegibles = receptoresPosibles(app);
 
-  const rivales = partida.jugadores
-    .filter((j) => j.id !== sala.tuId)
-    .map((j) => panelRival(j, { enTurno: partida.turno === j.id, conectado: conectado(j.id) }));
+  // los demás en orden de juego empezando después de mí
+  const mio = partida.jugadores.findIndex((j) => j.id === sala.tuId);
+  const otros = [...partida.jugadores.slice(mio + 1), ...partida.jugadores.slice(0, mio)];
+  const posiciones = lugares(otros.length);
+  const asientos = otros.map((j, i) => ({
+    posicion: posiciones[i],
+    html: asiento(j, {
+      enTurno: partida.turno === j.id,
+      conectado: conectado(j.id),
+      conReloj: partida.turno === j.id,
+      elegible: elegibles.includes(j.id),
+      elegido: ui.receptor === j.id,
+      enVoz: enVoz(j.id),
+    }),
+  }));
+  const en = (posicion) => asientos.filter((a) => a.posicion === posicion).map((a) => a.html).join("");
 
   const mano = partida.tuMano.map((id, indice) =>
     carta(id, { accion: "elegirCarta", indice, elegida: meTocaOfrecer && ui.carta === indice, desactivada: !meTocaOfrecer })
@@ -132,20 +172,47 @@ function pantallaPartida(app) {
       </header>
       ${avisoAusencia(sala)}
 
-      <section class="rivales" aria-label="Otros jugadores">${rivales.join("")}</section>
+      <div class="tapete">
+        <div class="tapete__arriba">${en("arriba")}</div>
+        <div class="tapete__izquierda">${en("izquierda")}</div>
+        <section class="centro" aria-live="polite">
+          ${reloj(app)}
+          <div class="mesa">${mesa(app)}</div>
+          ${ultimaJugada(partida, ui)}
+        </section>
+        <div class="tapete__derecha">${en("derecha")}</div>
 
-      <section class="mesa" aria-live="polite">${mesa(app)}</section>
+        <section class="mi-zona">
+          ${asiento(yo, { tu: true, enTurno: partida.turno === sala.tuId, conReloj: partida.turno === sala.tuId, enVoz: enVoz(yo.id) })}
+          <div class="mano" id="mano">${mano.join("")}</div>
+        </section>
+      </div>
+    </div>`;
+}
 
-      <aside class="panel ultima" aria-label="Última jugada">${ultimaJugada(partida, ui)}</aside>
+// a quién se le puede dar la carta ahora (para resaltar los asientos)
+function receptoresPosibles(app) {
+  const { sala, ui } = app;
+  const partida = sala.partida;
+  if (partida.fase === "oferta" && partida.turno === sala.tuId && ui.carta !== null) {
+    return partida.jugadores.map((j) => j.id).filter((id) => id !== sala.tuId);
+  }
+  if (partida.fase === "respuesta" && partida.oferta.receptor === sala.tuId && partida.oferta.mirando) {
+    return partida.oferta.destinatarios;
+  }
+  return [];
+}
 
-      <section class="mi-zona">
-        <div class="mi-zona__cabecera">
-          <h3>${limpiar(yo.nombre)} <span class="suave pequeno">(tú)</span></h3>
-          <span class="etiqueta">${partida.tuMano.length} cartas en mano</span>
-          ${penalizaciones(yo.penalizaciones)}
-        </div>
-        <div class="mano" id="mano">${mano.join("")}</div>
-      </section>
+// barra que se vacía; el texto y el ancho los mueve app.js
+function reloj(app) {
+  const partida = app.sala.partida;
+  if (!app.reloj || partida.final) return "";
+  const quien = partida.jugadores.find((j) => j.id === partida.turno);
+  const texto = partida.turno === app.sala.tuId ? "Te toca decidir" : `Decide ${limpiar(quien?.nombre ?? "")}`;
+  return `
+    <div class="reloj" data-reloj role="timer">
+      <span class="reloj__barra"></span>
+      <span class="reloj__texto">${texto} · <strong data-reloj-texto></strong></span>
     </div>`;
 }
 
@@ -167,11 +234,13 @@ function avisoAusencia(sala) {
   const miembro = sala.miembros.find((m) => m.id === esperado);
   if (!miembro || miembro.conectado) return "";
   const anfitrion = sala.miembros.find((m) => m.id === sala.anfitrion);
-  const salida =
-    sala.anfitrion === sala.tuId
+  const salida = sala.segundosPorTurno
+    ? "Si no vuelve a tiempo, su jugada se hará automáticamente."
+    : sala.anfitrion === sala.tuId
       ? "Si no vuelve, puedes terminar la partida."
       : `Si no vuelve, ${limpiar(anfitrion?.nombre ?? "el anfitrión")} puede terminar la partida.`;
-  return `<p class="ausencia" role="status"><strong>${limpiar(miembro.nombre)}</strong> perdió la conexión. La partida continuará cuando vuelva. ${salida}</p>`;
+  const espera = sala.segundosPorTurno ? "" : " La partida continuará cuando vuelva.";
+  return `<p class="ausencia" role="status"><strong>${limpiar(miembro.nombre)}</strong> perdió la conexión.${espera} ${salida}</p>`;
 }
 
 // cambia según la fase y a quién le toca
@@ -281,16 +350,17 @@ function recorrido(oferta, nombre) {
 
 function ultimaJugada(partida, ui) {
   const r = partida.ultima;
-  if (!r) return `<div class="ultima__texto"><h3>Última jugada</h3><p class="suave">Todavía no hay jugadas.</p></div>`;
+  if (!r) return "";
   const nombre = (id) => limpiar(partida.jugadores.find((j) => j.id === id).nombre);
   return `
-    ${carta(r.carta, { revelada: ui.rondaNueva })}
-    <div class="ultima__texto">
-      <h3>Última jugada</h3>
-      <p>${nombre(r.oferente)} dijo «${bicho(r.declaracion).una}» y era <strong>${bicho(r.carta).una}</strong>.</p>
-      <p>${nombre(r.receptor)} respondió «${r.dijoVerdad ? "verdad" : "mentira"}» y ${r.acerto ? "acertó" : "se equivocó"}.</p>
-      <p><strong>${nombre(r.penalizado)}</strong> se queda la carta.</p>
-    </div>`;
+    <aside class="ultima" aria-label="Última jugada">
+      ${carta(r.carta, { revelada: ui.rondaNueva, tamano: "mini" })}
+      <p class="pequeno">
+        <strong>Última jugada:</strong> ${nombre(r.oferente)} dijo «${bicho(r.declaracion).una}» y era <strong>${bicho(r.carta).una}</strong>.
+        ${nombre(r.receptor)} respondió «${r.dijoVerdad ? "verdad" : "mentira"}» y ${r.acerto ? "acertó" : "se equivocó"};
+        <strong>${nombre(r.penalizado)}</strong> se queda la carta.
+      </p>
+    </aside>`;
 }
 
 // Final
@@ -366,6 +436,47 @@ function chat(app) {
         <input class="campo" id="mensaje" data-campo="mensaje" value="${limpiar(ui.mensaje)}" maxlength="200" autocomplete="off" placeholder="Escribe un mensaje" aria-label="Mensaje">
         <button class="boton boton--primario" data-accion="enviarChat">Enviar</button>
       </div>
+    </section>`;
+}
+
+// Chat de voz (abajo a la izquierda)
+
+function panelVoz(app, voz) {
+  const { sala, ui } = app;
+  const enVoz = sala.enVoz ?? [];
+  const nombre = (id) => limpiar(sala.miembros.find((m) => m.id === id)?.nombre ?? id);
+  if (!voz.activa) {
+    return `
+      <button class="boton voz__abrir" data-accion="unirseVoz">
+        🎙 Unirse a la voz${enVoz.length ? ` <span class="chat__sin-leer">${enVoz.length}</span>` : ""}
+      </button>`;
+  }
+  const conexiones = voz.conexiones();
+  const filas = enVoz
+    .filter((id) => id !== sala.tuId)
+    .map((id) => {
+      const c = conexiones.find((x) => x.id === id);
+      const estado = !c ? "conectando…"
+        : c.estado === "connected" ? (c.ruta?.tipo === "turn" ? `por TURN (${c.ruta.protocolo})` : "directa")
+        : c.estado === "failed" ? "no se pudo conectar"
+        : "conectando…";
+      return `<li data-voz-id="${id}"><strong>${nombre(id)}</strong> <span class="suave">${estado}</span></li>`;
+    });
+  return `
+    <section class="panel voz" aria-label="Chat de voz">
+      <div class="voz__fila">
+        <span class="voz__yo ${voz.silenciado ? "voz__yo--mudo" : ""}" data-voz-id="${sala.tuId}" title="Tu micrófono">🎙</span>
+        <button class="boton boton--texto" data-accion="alternarMicrofono">${voz.silenciado ? "Activar micrófono" : "Silenciar"}</button>
+        <button class="boton boton--texto" data-accion="alternarPanelVoz">${ui.vozAbierta ? "Ocultar" : "Detalles"}</button>
+        <button class="boton boton--texto" data-accion="salirVoz">Salir</button>
+      </div>
+      ${voz.bloqueado ? '<button class="boton boton--primario" data-accion="escucharVoz">Toca aquí para escuchar</button>' : ""}
+      ${
+        ui.vozAbierta
+          ? `<ul class="voz__lista">${filas.join("") || '<li class="suave">Nadie más en la voz.</li>'}</ul>
+             <p class="suave pequeno">TURN: ${voz.turn ?? "no configurado"}${voz.soloTurn ? " (forzado)" : ""}</p>`
+          : ""
+      }
     </section>`;
 }
 

@@ -17,6 +17,9 @@ object Json:
     case Salir
     case Jugar(accion: Accion)
     case Chat(texto: String)
+    case ElegirTiempo(segundos: Int)
+    case Voz(activa: Boolean)
+    case Senal(para: String, datos: ujson.Value)
     case Ping
 
   def leerComando(texto: String): Either[String, Comando] =
@@ -33,6 +36,9 @@ object Json:
         case "salir"       => Some(Comando.Salir)
         case "ping"        => Some(Comando.Ping)
         case "chat"        => Some(Comando.Chat(json("texto").str))
+        case "tiempo"      => Some(Comando.ElegirTiempo(json("segundos").num.toInt))
+        case "voz"         => Some(Comando.Voz(json("activa").bool))
+        case "senal"       => Some(Comando.Senal(json("para").str, json("datos")))
         case "responder"   => Some(Comando.Jugar(Accion.Responder(json("esVerdad").bool)))
         case "mirar"       => Some(Comando.Jugar(Accion.Mirar))
         case "ofrecer" =>
@@ -65,6 +71,13 @@ object Json:
   def sinSala(mensaje: String): ujson.Value =
     ujson.Obj("tipo" -> "sinSala", "mensaje" -> mensaje)
 
+  // señal WebRTC de otro jugador (oferta, respuesta o candidato)
+  def senal(de: String, datos: ujson.Value): ujson.Value =
+    ujson.Obj("tipo" -> "senal", "de" -> de, "datos" -> datos)
+
+  // reloj: (milisegundos que quedan, segundos totales) de la decisión actual
+  case class Tiempo(segundosPorTurno: Option[Int], reloj: Option[(Long, Int)])
+
   // lo que ve el jugador `para`
   def estado(
       codigo: String,
@@ -72,6 +85,8 @@ object Json:
       anfitrion: Option[String],
       partida: Option[Partida],
       chat: Vector[MensajeChat],
+      tiempo: Tiempo,
+      enVoz: Vector[String],
       para: String
   ): ujson.Value =
     ujson.Obj(
@@ -85,7 +100,12 @@ object Json:
       "partida" -> opcional(partida.map(vistaPartida(_, para))),
       "chat" -> chat.map(m =>
         ujson.Obj("numero" -> m.numero, "idAutor" -> m.idAutor, "autor" -> m.autor, "texto" -> m.texto)
-      )
+      ),
+      "segundosPorTurno" -> tiempo.segundosPorTurno.map(ujson.Num(_)).getOrElse(ujson.Null),
+      "reloj" -> opcional(tiempo.reloj.map { case (restante, total) =>
+        ujson.Obj("restante" -> restante.toDouble, "total" -> total)
+      }),
+      "enVoz" -> enVoz
     )
 
   // su mano completa; de los demás solo cuántas cartas tienen

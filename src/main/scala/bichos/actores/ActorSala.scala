@@ -3,7 +3,7 @@ package bichos.actores
 import bichos.juego.*
 import bichos.red.Json
 import org.apache.pekko.actor.typed.{ActorRef, Behavior}
-import org.apache.pekko.actor.typed.scaladsl.Behaviors
+import org.apache.pekko.actor.typed.scaladsl.{Behaviors, TimerScheduler}
 import java.util.UUID
 import scala.concurrent.duration.*
 import scala.util.Random
@@ -22,18 +22,29 @@ object ActorSala:
     case VolverASala(jugador: RefJugador)
     case Jugar(jugador: RefJugador, accion: Accion)
     case Chat(jugador: RefJugador, texto: String)
+    case ElegirTiempo(jugador: RefJugador, segundos: Int) // 0 = sin límite
+    case TiempoAgotado(marca: String)
+    case Voz(jugador: RefJugador, activa: Boolean)
+    case Senal(jugador: RefJugador, para: String, datos: ujson.Value) // WebRTC, se reenvía tal cual
     case Inactividad
   import Mensaje.*
 
   // ficha sirve para reconectarse; conexion es None si se desconectó
   case class Miembro(id: String, nombre: String, ficha: String, conexion: Option[RefJugador])
 
+  // marca: qué decisión se está cronometrando; vence: hora límite en milisegundos
+  case class Reloj(marca: String, vence: Long, segundos: Int)
+
   case class Estado(
       codigo: String,
       miembros: Vector[Miembro],
       partida: Option[Partida],
       creados: Int,
-      chat: Vector[Json.MensajeChat] = Vector.empty
+      chat: Vector[Json.MensajeChat] = Vector.empty,
+      segundosPorTurno: Option[Int] = Some(30), // None = sin límite
+      reloj: Option[Reloj] = None,
+      partidas: Int = 0, // cuántas partidas se iniciaron
+      enVoz: Set[String] = Set.empty // ids en el chat de voz
   ):
     def enJuego: Boolean            = partida.exists(!_.terminada)
     def conectados: Vector[Miembro] = miembros.filter(_.conexion.isDefined)
@@ -51,16 +62,24 @@ object ActorSala:
   val largoMaximoNombre                    = 16
   val largoMaximoChat                      = 200
   val mensajesGuardados                    = 30
+  val tiemposPermitidos                    = Vector(15, 30, 60)
+  private case object ClaveReloj
 
   def apply(codigo: String): Behavior[Mensaje] =
     Behaviors.setup { contexto =>
       // si nadie la usa en un rato, se cierra
       contexto.setReceiveTimeout(tiempoMaximoInactiva, Inactividad)
-      activa(Estado(codigo, Vector.empty, None, 0))
+      Behaviors.withTimers(timers => activa(Estado(codigo, Vector.empty, None, 0), timers))
     }
 
-  private def activa(estado: Estado): Behavior[Mensaje] =
+  private def activa(estado: Estado, timers: TimerScheduler[Mensaje]): Behavior[Mensaje] =
     Behaviors.receive { (contexto, mensaje) =>
+      // manda el estado a todos y sigue con él
+      def continuar(nuevo: Estado): Behavior[Mensaje] =
+        val conReloj = programarReloj(nuevo, timers)
+        difundir(conReloj)
+        activa(conReloj, timers)
+
       mensaje match
         case Unirse(nombre, jugador) =>
           agregarMiembro(estado, nombre, jugador, UUID.randomUUID().toString) match
@@ -83,13 +102,17 @@ object ActorSala:
                 anterior ! ActorJugador.Mensaje.SalioDeSala(Json.sinSala("Tu sesión se abrió en otra ventana."))
               }
               jugador ! ActorJugador.Mensaje.EntroASala(contexto.self, Json.sesion(estado.codigo, miembro.id, ficha))
-              continuar(estado.conMiembro(miembro.copy(conexion = Some(jugador))))
+              // la ventana nueva vuelve a pedir la voz si la quiere
+              val nuevo = estado.conMiembro(miembro.copy(conexion = Some(jugador)))
+              continuar(nuevo.copy(enVoz = nuevo.enVoz - miembro.id))
 
         case Desconectar(jugador) =>
           // no pierde su lugar ni su turno
           estado.miembroDe(jugador) match
-            case Some(miembro) => continuar(estado.conMiembro(miembro.copy(conexion = None)))
-            case None          => Behaviors.same
+            case Some(miembro) =>
+              val nuevo = estado.conMiembro(miembro.copy(conexion = None))
+              continuar(nuevo.copy(enVoz = nuevo.enVoz - miembro.id))
+            case None => Behaviors.same
 
         case Salir(jugador) =>
           estado.miembroDe(jugador) match
@@ -97,13 +120,14 @@ object ActorSala:
             case Some(miembro) =>
               jugador ! ActorJugador.Mensaje.SalioDeSala(Json.sinSala("Saliste de la sala."))
               val quedan = estado.miembros.filterNot(_.id == miembro.id)
+              val enVoz  = estado.enVoz - miembro.id
               if quedan.isEmpty then Behaviors.stopped
               else if estado.enJuego then
                 // sin sus cartas no se puede seguir, todos regresan a la sala
-                val nuevo = estado.copy(miembros = quedan.filter(_.conexion.isDefined), partida = None)
+                val nuevo = estado.copy(miembros = quedan.filter(_.conexion.isDefined), partida = None, enVoz = enVoz)
                 avisar(nuevo, s"${miembro.nombre} abandonó la partida.")
                 continuar(nuevo)
-              else continuar(estado.copy(miembros = quedan))
+              else continuar(estado.copy(miembros = quedan, enVoz = enVoz))
 
         case Iniciar(jugador) =>
           iniciarPartida(estado, jugador, Random.nextLong()) match
@@ -133,6 +157,36 @@ object ActorSala:
               rechazar(jugador, motivo)
               Behaviors.same
 
+        case ElegirTiempo(jugador, segundos) =>
+          elegirTiempo(estado, jugador, segundos) match
+            case Right(nuevo) => continuar(nuevo)
+            case Left(motivo) =>
+              rechazar(jugador, motivo)
+              Behaviors.same
+
+        case TiempoAgotado(marca) =>
+          // si ya se jugó, la marca no coincide y no pasa nada
+          jugarPorTiempo(estado, marca) match
+            case None => Behaviors.same
+            case Some((nuevo, nombre)) =>
+              avisar(nuevo, s"A $nombre se le acabó el tiempo: se jugó automáticamente.")
+              continuar(nuevo)
+
+        case Voz(jugador, activa) =>
+          estado.miembroDe(jugador) match
+            case None => Behaviors.same
+            case Some(miembro) =>
+              continuar(estado.copy(enVoz = if activa then estado.enVoz + miembro.id else estado.enVoz - miembro.id))
+
+        case Senal(jugador, para, datos) =>
+          // solo se reenvía entre dos que están en la voz; no cambia el estado
+          for
+            de      <- estado.miembroDe(jugador) if estado.enVoz.contains(de.id)
+            destino <- estado.miembros.find(_.id == para) if estado.enVoz.contains(para)
+            ref     <- destino.conexion
+          do ref ! ActorJugador.Mensaje.Enviar(Json.senal(de.id, datos))
+          Behaviors.same
+
         case Inactividad =>
           estado.conectados.flatMap(_.conexion).foreach { jugador =>
             jugador ! ActorJugador.Mensaje.SalioDeSala(Json.sinSala("La sala se cerró por inactividad."))
@@ -140,20 +194,32 @@ object ActorSala:
           Behaviors.stopped
     }
 
-  // manda el estado a todos
-  private def continuar(estado: Estado): Behavior[Mensaje] =
-    difundir(estado)
-    activa(estado)
+  // si cambió la decisión pendiente, arranca un reloj nuevo; si no hay, lo apaga
+  private def programarReloj(estado: Estado, timers: TimerScheduler[Mensaje]): Estado =
+    (marca(estado), estado.segundosPorTurno) match
+      case (Some(actual), _) if estado.reloj.exists(_.marca == actual) => estado
+      case (Some(actual), Some(segundos)) =>
+        timers.startSingleTimer(ClaveReloj, TiempoAgotado(actual), segundos.seconds)
+        estado.copy(reloj = Some(Reloj(actual, System.currentTimeMillis() + segundos * 1000L, segundos)))
+      case _ =>
+        timers.cancel(ClaveReloj)
+        estado.copy(reloj = None)
 
   // cada jugador recibe solo lo que puede ver
   private def difundir(estado: Estado): Unit =
     val participantes = estado.miembros.map(m => Json.Participante(m.id, m.nombre, m.conexion.isDefined))
+    val ahora         = System.currentTimeMillis()
+    val tiempo = Json.Tiempo(
+      estado.segundosPorTurno,
+      estado.reloj.map(r => (math.max(0L, r.vence - ahora), r.segundos))
+    )
+    val enVoz = estado.conectados.map(_.id).filter(estado.enVoz.contains)
     for
       miembro  <- estado.miembros
       conexion <- miembro.conexion
     do
       conexion ! ActorJugador.Mensaje.Enviar(
-        Json.estado(estado.codigo, participantes, estado.anfitrion, estado.partida, estado.chat, para = miembro.id)
+        Json.estado(estado.codigo, participantes, estado.anfitrion, estado.partida, estado.chat, tiempo, enVoz, para = miembro.id)
       )
 
   private def avisar(estado: Estado, texto: String): Unit =
@@ -187,7 +253,7 @@ object ActorSala:
       val jugadores = estado.conectados
       Reglas
         .nuevaPartida(jugadores.map(m => (m.id, m.nombre)), semilla)
-        .map(partida => estado.copy(miembros = jugadores, partida = Some(partida)))
+        .map(partida => estado.copy(miembros = jugadores, partida = Some(partida), partidas = estado.partidas + 1))
 
   def aplicarJugada(estado: Estado, jugador: RefJugador, accion: Accion): Either[String, Estado] =
     (estado.miembroDe(jugador), estado.partida) match
@@ -206,3 +272,31 @@ object ActorSala:
         val numero  = estado.chat.lastOption.map(_.numero + 1).getOrElse(1)
         val mensaje = Json.MensajeChat(numero, miembro.id, miembro.nombre, limpio)
         Right(estado.copy(chat = (estado.chat :+ mensaje).takeRight(mensajesGuardados)))
+
+  def elegirTiempo(estado: Estado, jugador: RefJugador, segundos: Int): Either[String, Estado] =
+    if !estado.esAnfitrion(jugador) then Left("Solo el anfitrión puede cambiar el tiempo por turno.")
+    else if estado.enJuego then Left("El tiempo se cambia antes de empezar la partida.")
+    else if segundos == 0 then Right(estado.copy(segundosPorTurno = None))
+    else if tiemposPermitidos.contains(segundos) then Right(estado.copy(segundosPorTurno = Some(segundos)))
+    else Left("Ese tiempo no está permitido.")
+
+  // identifica la decisión pendiente: cambia con cada jugada y con cada partida nueva
+  def marca(estado: Estado): Option[String] =
+    for
+      partida <- estado.partida
+      _       <- Reglas.quienDecide(partida)
+    yield
+      val paso = partida.fase match
+        case Fase.EsperandoRespuesta(oferta) => s"${oferta.pasos.size}-${oferta.mirando}"
+        case _                               => "oferta"
+      s"${estado.partidas}-${partida.ronda}-$paso"
+
+  // la jugada automática y el nombre de quien se quedó sin tiempo
+  def jugarPorTiempo(estado: Estado, marcaVencida: String): Option[(Estado, String)] =
+    for
+      actual          <- marca(estado) if actual == marcaVencida
+      partida         <- estado.partida
+      (id, accion)    <- Reglas.jugadaAutomatica(partida)
+      nueva           <- Reglas.jugar(partida, id, accion).toOption
+      jugador         <- partida.jugador(id)
+    yield (estado.copy(partida = Some(nueva)), jugador.nombre)

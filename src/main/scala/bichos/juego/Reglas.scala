@@ -62,6 +62,32 @@ object Reglas:
       case (Fase.EsperandoRespuesta(oferta), Accion.Pasar(receptor, declaracion)) =>
         pasar(partida, oferta, receptor, declaracion)
 
+  // Quién debe decidir ahora (None si la partida terminó)
+  def quienDecide(partida: Partida): Option[String] = partida.fase match
+    case Fase.EsperandoOferta(turno)  => Some(turno)
+    case Fase.EsperandoRespuesta(o)   => Some(o.receptor)
+    case Fase.Terminada(_, _)         => None
+
+  // Lo que se juega solo cuando a alguien se le acaba el tiempo:
+  // ofrece su primera carta al siguiente diciendo la verdad, le cree al oferente
+  // o pasa la carta al primero que pueda recibirla sin cambiar lo que se dice
+  def jugadaAutomatica(partida: Partida): Option[(String, Accion)] = partida.fase match
+    case Fase.EsperandoOferta(turno) =>
+      partida.jugador(turno).flatMap(_.mano.headOption).map { carta =>
+        (turno, Accion.Ofrecer(carta, siguiente(partida, turno), carta))
+      }
+    case Fase.EsperandoRespuesta(oferta) if oferta.mirando =>
+      destinatariosValidos(partida, oferta).headOption.map { receptor =>
+        (oferta.receptor, Accion.Pasar(receptor, oferta.declaracion))
+      }
+    case Fase.EsperandoRespuesta(oferta) => Some((oferta.receptor, Accion.Responder(esVerdad = true)))
+    case Fase.Terminada(_, _)            => None
+
+  // el que se sienta después, dando la vuelta
+  def siguiente(partida: Partida, id: String): String =
+    val ids = partida.jugadores.map(_.id)
+    ids((ids.indexOf(id) + 1) % ids.size)
+
   private def ofrecer(
       partida: Partida,
       turno: String,
