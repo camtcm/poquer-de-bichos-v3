@@ -503,7 +503,7 @@ button.carta.carta--elegida:hover { transform: translateY(-12px); }
   background: var(--color-superficie); box-shadow: var(--sombra);
 }
 .voz__cuantos { font-size: 0.8125rem; font-weight: 600; color: var(--color-verdad); }
-.voz { display: grid; gap: 8px; justify-items: start; }
+.voz { display: grid; gap: 8px; justify-items: start; z-index: 16; } /* los detalles quedan sobre el chat */
 .voz__barra {
   display: flex; align-items: center; gap: 6px;
   padding: 5px;
@@ -532,11 +532,19 @@ button.carta.carta--elegida:hover { transform: translateY(-12px); }
 .voz__detalles { width: min(300px, calc(100vw - 32px)); padding: 10px; display: grid; gap: 6px; box-shadow: var(--sombra); }
 .voz__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.9rem; }
 
+/* Pantalla angosta: el chat abierto sube por encima del botón de voz para no taparlo */
+@media (max-width: 700px) {
+  #app:has(.voz__abrir, .voz) .chat { bottom: 74px; }
+  #app:has(.voz__abrir, .voz) .chat__mensajes { height: min(240px, 34vh); }
+}
+
 /* Móvil: botones más chicos para que voz y chat no se encimen */
 @media (max-width: 600px) {
   .voz__abrir, .chat__abrir { padding: 9px 12px; font-size: 0.9375rem; }
   .voz__abrir, .voz { left: 10px; bottom: 10px; }
-  .chat__abrir, .chat { right: 10px; bottom: 10px; }
+  .chat__abrir { right: 10px; bottom: 10px; }
+  .chat { right: 10px; width: calc(100vw - 20px); }
+  #app:has(.voz__abrir, .voz) .chat { bottom: 66px; }
   .voz__cuantos { display: none; }
 }
 
