@@ -37,7 +37,7 @@
       const [clase, texto] = tipos.has("relay")
         ? ["bien", "La voz funciona en esta red"]
         : tipos.has("srflx")
-          ? ["regular", "Puede funcionar, pero sin TURN algunas redes no conectan"]
+          ? ["regular", "La voz puede fallar en esta red"]
           : ["mal", "La voz no funciona en esta red"];
       resultado.className = `resultado ${clase}`;
       resultado.textContent = texto;
