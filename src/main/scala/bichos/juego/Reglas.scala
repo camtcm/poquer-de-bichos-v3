@@ -2,22 +2,19 @@ package bichos.juego
 
 import scala.util.Random
 
-// Reglas del juego. Si una jugada no vale se devuelve Left con el motivo
 object Reglas:
 
   val cartasPorBicho     = 8
-  val limitePenalizacion = 4 // con 4 del mismo bicho se pierde
+  val limitePenalizacion = 4
   val minJugadores       = 4
   val maxJugadores       = 6
 
   val mazo: Vector[Bicho] =
     Bicho.values.toVector.flatMap(bicho => Vector.fill(cartasPorBicho)(bicho))
 
-  // con la misma semilla sale el mismo orden
   def barajar(cartas: Vector[Bicho], semilla: Long): Vector[Bicho] =
     Random(semilla).shuffle(cartas)
 
-  // de una en una; con 5 o 6 jugadores a algunos les toca una carta más
   def repartir(cartas: Vector[Bicho], participantes: Vector[(String, String)]): Vector[Jugador] =
     participantes.zipWithIndex.map { case ((id, nombre), posicion) =>
       val mano = cartas.zipWithIndex.collect {
@@ -26,7 +23,6 @@ object Reglas:
       Jugador(id, nombre, mano.sortBy(_.ordinal), Vector.empty)
     }
 
-  // participantes: (id, nombre)
   def nuevaPartida(participantes: Vector[(String, String)], semilla: Long): Either[String, Partida] =
     val ids = participantes.map(_._1)
     if participantes.size < minJugadores then Left(s"Se necesitan al menos $minJugadores jugadores.")
@@ -37,7 +33,6 @@ object Reglas:
       val primero   = ids(Random(semilla).nextInt(ids.size))
       Right(Partida(jugadores, Fase.EsperandoOferta(primero), None, 1))
 
-  // a quienes todavía no vieron la carta
   def destinatariosValidos(partida: Partida, oferta: Oferta): Vector[String] =
     partida.jugadores.map(_.id).filterNot(id => id == oferta.receptor || oferta.vieron.contains(id))
 
@@ -62,15 +57,11 @@ object Reglas:
       case (Fase.EsperandoRespuesta(oferta), Accion.Pasar(receptor, declaracion)) =>
         pasar(partida, oferta, receptor, declaracion)
 
-  // Quién debe decidir ahora (None si la partida terminó)
   def quienDecide(partida: Partida): Option[String] = partida.fase match
     case Fase.EsperandoOferta(turno)  => Some(turno)
     case Fase.EsperandoRespuesta(o)   => Some(o.receptor)
     case Fase.Terminada(_, _)         => None
 
-  // Lo que se juega solo cuando a alguien se le acaba el tiempo:
-  // ofrece su primera carta al siguiente diciendo la verdad, le cree al oferente
-  // o pasa la carta al primero que pueda recibirla sin cambiar lo que se dice
   def jugadaAutomatica(partida: Partida): Option[(String, Accion)] = partida.fase match
     case Fase.EsperandoOferta(turno) =>
       partida.jugador(turno).flatMap(_.mano.headOption).map { carta =>
@@ -83,7 +74,6 @@ object Reglas:
     case Fase.EsperandoRespuesta(oferta) => Some((oferta.receptor, Accion.Responder(esVerdad = true)))
     case Fase.Terminada(_, _)            => None
 
-  // el que se sienta después, dando la vuelta
   def siguiente(partida: Partida, id: String): String =
     val ids = partida.jugadores.map(_.id)
     ids((ids.indexOf(id) + 1) % ids.size)
@@ -126,24 +116,22 @@ object Reglas:
     else
       val declaracionCierta = oferta.carta == oferta.declaracion
       val acerto            = esVerdad == declaracionCierta
-      // si acierta se la queda quien la ofreció, si no el receptor
       val penalizado = if acerto then oferta.oferente else oferta.receptor
       val jugadores = partida.jugadores.map { j =>
         if j.id == penalizado then j.copy(penalizaciones = j.penalizaciones :+ oferta.carta) else j
       }
       val resolucion =
-        Resolucion(oferta.carta, oferta.declaracion, oferta.oferente, oferta.receptor, esVerdad, acerto, penalizado)
+        Resolucion(oferta.carta, oferta.declaracion, oferta.oferente, oferta.receptor, acerto, penalizado)
       Right(
         Partida(jugadores, faseTrasPenalizar(jugadores, penalizado, oferta.carta), Some(resolucion), partida.ronda + 1)
       )
 
-  // el penalizado pierde o empieza la siguiente ronda
   private def faseTrasPenalizar(jugadores: Vector[Jugador], penalizado: String, carta: Bicho): Fase =
     val jugador = jugadores.find(_.id == penalizado).get
     if jugador.penalizaciones.count(_ == carta) >= limitePenalizacion then
       Fase.Terminada(penalizado, Motivo.CuatroIguales(carta))
     else if jugador.mano.isEmpty then
-      Fase.Terminada(penalizado, Motivo.SinCartas) // le toca empezar y no tiene cartas
+      Fase.Terminada(penalizado, Motivo.SinCartas)
     else Fase.EsperandoOferta(penalizado)
 
   private def quitarUna(mano: Vector[Bicho], carta: Bicho): Vector[Bicho] =

@@ -9,14 +9,13 @@ lazy val root = (project in file("."))
     scalacOptions ++= Seq("-deprecation", "-feature"),
 
     libraryDependencies ++= Seq(
-      "org.apache.pekko" %% "pekko-actor-typed"  % versionPekko,     // actores
-      "org.apache.pekko" %% "pekko-stream-typed" % versionPekko,     // WebSockets con actores
-      "org.apache.pekko" %% "pekko-http"         % versionPekkoHttp, // servidor HTTP y WebSocket
-      "com.lihaoyi"      %% "ujson"              % "4.1.0",          // JSON
-      "org.slf4j"         % "slf4j-simple"       % "2.0.16"          // registro en consola
+      "org.apache.pekko" %% "pekko-actor-typed"  % versionPekko,
+      "org.apache.pekko" %% "pekko-stream-typed" % versionPekko,
+      "org.apache.pekko" %% "pekko-http"         % versionPekkoHttp,
+      "com.lihaoyi"      %% "ujson"              % "4.1.0",
+      "org.slf4j"         % "slf4j-simple"       % "2.0.16"
     ),
 
-    // Genera target/scala-3.3.6/poquer-de-bichos.jar
     assembly / mainClass       := Some("bichos.Main"),
     assembly / assemblyJarName := "poquer-de-bichos.jar",
     assembly / assemblyMergeStrategy := {

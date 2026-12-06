@@ -21,12 +21,10 @@
     <p class="resultado suave" id="resultado">Probando…</p>
   </main>
   <script type="module">
-    const ESPERA = 6000; // ms buscando caminos
+    const ESPERA = 6000;
     const resultado = document.getElementById("resultado");
 
-    // se prueba sola al abrir la página
     (async () => {
-      // pregunta a los servidores STUN y TURN qué caminos hay (no usa el micrófono)
       const { iceServers } = await fetch("/voz/servidores").then((r) => r.json());
       const pc = new RTCPeerConnection({ iceServers });
       pc.createDataChannel("prueba");
@@ -36,7 +34,6 @@
       await new Promise((r) => setTimeout(r, ESPERA));
       pc.close();
 
-      // relay = hay TURN; srflx = solo conexión directa
       const [clase, texto] = tipos.has("relay")
         ? ["bien", "✓ La voz funciona en esta red"]
         : tipos.has("srflx")

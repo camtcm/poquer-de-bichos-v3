@@ -1,18 +1,16 @@
-/* Colores, fuentes y tamaños. estilos.css solo usa estas variables */
-
 :root {
   /* Colores generales */
   --color-fondo: #ffffff;
-  --color-superficie: #ffffff;     /* paneles y cartas */
-  --color-tinta: #1f2328;          /* texto principal */
-  --color-tinta-suave: #667085;    /* texto secundario */
+  --color-superficie: #ffffff;
+  --color-tinta: #1f2328;
+  --color-tinta-suave: #667085;
   --color-borde: #e4e7ec;
 
-  --color-primario: #b4472e;       /* botones principales */
+  --color-primario: #b4472e;
   --color-primario-oscuro: #933823;
   --color-sobre-primario: #ffffff;
 
-  --color-mesa: #f4f6f8;           /* zona central */
+  --color-mesa: #f4f6f8;
   --color-sobre-mesa: #1f2328;
   --color-sobre-mesa-suave: #667085;
 
@@ -42,7 +40,7 @@
   --espacio: 16px;
   --ancho-maximo: 1080px;
 
-  /* Cartas: el alto sale del ancho */
+  /* Cartas */
   --carta-ancho: 92px;
   --carta-proporcion: 1.4;
   --imagen-reverso: url("../img/reverso.svg");
@@ -50,7 +48,7 @@
   --duracion: 200ms;
 }
 
-/* Móvil: cartas más angostas */
+/* Móvil */
 @media (max-width: 600px) {
   :root {
     --carta-ancho: 74px;

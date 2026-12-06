@@ -3,7 +3,6 @@ package bichos.red
 import bichos.juego.*
 import scala.util.Try
 
-// Convierte entre JSON y Scala, y decide qué ve cada jugador
 object Json:
 
   // Navegador -> servidor
@@ -56,7 +55,6 @@ object Json:
 
   case class Participante(id: String, nombre: String, conectado: Boolean)
 
-  // numero sirve para ordenarlos
   case class MensajeChat(numero: Int, idAutor: String, autor: String, texto: String)
 
   def error(mensaje: String): ujson.Value =
@@ -65,20 +63,17 @@ object Json:
   def aviso(mensaje: String): ujson.Value =
     ujson.Obj("tipo" -> "aviso", "mensaje" -> mensaje)
 
-  def sesion(codigo: String, idJugador: String, ficha: String): ujson.Value =
-    ujson.Obj("tipo" -> "sesion", "codigo" -> codigo, "jugadorId" -> idJugador, "ficha" -> ficha)
+  def sesion(codigo: String, ficha: String): ujson.Value =
+    ujson.Obj("tipo" -> "sesion", "codigo" -> codigo, "ficha" -> ficha)
 
   def sinSala(mensaje: String): ujson.Value =
     ujson.Obj("tipo" -> "sinSala", "mensaje" -> mensaje)
 
-  // señal WebRTC de otro jugador (oferta, respuesta o candidato)
   def senal(de: String, datos: ujson.Value): ujson.Value =
     ujson.Obj("tipo" -> "senal", "de" -> de, "datos" -> datos)
 
-  // reloj: (milisegundos que quedan, segundos totales) de la decisión actual
   case class Tiempo(segundosPorTurno: Option[Int], reloj: Option[(Long, Int)])
 
-  // lo que ve el jugador `para`
   def estado(
       codigo: String,
       participantes: Vector[Participante],
@@ -108,7 +103,6 @@ object Json:
       "enVoz" -> enVoz
     )
 
-  // su mano completa; de los demás solo cuántas cartas tienen
   def vistaPartida(partida: Partida, para: String): ujson.Value =
     val oferta = partida.fase match
       case Fase.EsperandoRespuesta(o) => Some(o)
@@ -137,17 +131,14 @@ object Json:
     )
 
   private def vistaOferta(partida: Partida, oferta: Oferta, para: String): ujson.Value =
-    // la carta solo se manda a quienes ya la vieron
     val cartaVisible = if oferta.vieron.contains(para) then Some(oferta.carta) else None
     ujson.Obj(
       "pasos" -> oferta.pasos.map(p =>
         ujson.Obj("de" -> p.de, "a" -> p.a, "declaracion" -> texto(p.declaracion))
       ),
-      "oferente"      -> oferta.oferente,
       "receptor"      -> oferta.receptor,
       "declaracion"   -> texto(oferta.declaracion),
       "mirando"       -> oferta.mirando,
-      "vieron"        -> oferta.vieron,
       "destinatarios" -> Reglas.destinatariosValidos(partida, oferta),
       "carta"         -> opcional(cartaVisible.map(c => ujson.Str(texto(c))))
     )
@@ -158,7 +149,6 @@ object Json:
       "declaracion" -> texto(r.declaracion),
       "oferente"    -> r.oferente,
       "receptor"    -> r.receptor,
-      "dijoVerdad"  -> r.dijoVerdad,
       "acerto"      -> r.acerto,
       "penalizado"  -> r.penalizado
     )
@@ -172,7 +162,6 @@ object Json:
 
   // Auxiliares
 
-  // "arana", "cucaracha", ...
   def texto(bicho: Bicho): String = bicho.toString.toLowerCase
 
   def bichoDesdeTexto(texto: String): Option[Bicho] =

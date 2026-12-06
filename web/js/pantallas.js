@@ -1,5 +1,3 @@
-// Cada pantalla recibe app y devuelve HTML
-
 import { bicho, imagenDe } from "./bichos.js";
 import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar, iconoMicrofono, insigniaVoz } from "./componentes.js";
 
@@ -106,9 +104,9 @@ function pantallaSala(app) {
     </div>`;
 }
 
-// Tiempo por turno (lo decide el anfitrión antes de empezar)
+// Tiempo por turno
 
-const TIEMPOS = [15, 30, 60, 0]; // 0 = sin límite
+const TIEMPOS = [15, 30, 60, 0];
 const textoTiempo = (segundos) => (segundos ? `${segundos} s` : "Sin límite");
 
 function selectorTiempo(sala, soyAnfitrion) {
@@ -121,9 +119,8 @@ function selectorTiempo(sala, soyAnfitrion) {
   return `<div><div class="opciones__titulo">Tiempo por turno</div><div class="opciones">${botones.join("")}</div></div>`;
 }
 
-// Partida: la mesa al centro, los demás alrededor y tú abajo
+// Partida
 
-// orden de juego desde ti: el siguiente a tu izquierda, el último a tu derecha y el resto arriba
 function lugares(cantidad) {
   if (cantidad === 1) return ["arriba"];
   if (cantidad === 2) return ["izquierda", "derecha"];
@@ -139,7 +136,6 @@ function pantallaPartida(app) {
   const meTocaOfrecer = partida.fase === "oferta" && partida.turno === sala.tuId;
   const elegibles = receptoresPosibles(app);
 
-  // los demás en orden de juego empezando después de mí
   const mio = partida.jugadores.findIndex((j) => j.id === sala.tuId);
   const otros = [...partida.jugadores.slice(mio + 1), ...partida.jugadores.slice(0, mio)];
   const posiciones = lugares(otros.length);
@@ -188,7 +184,6 @@ function pantallaPartida(app) {
     </div>`;
 }
 
-// a quién se le puede dar la carta ahora (para resaltar los asientos)
 function receptoresPosibles(app) {
   const { sala, ui } = app;
   const partida = sala.partida;
@@ -201,7 +196,6 @@ function receptoresPosibles(app) {
   return [];
 }
 
-// barra que se vacía; el texto y el ancho los mueve app.js
 function reloj(app) {
   const partida = app.sala.partida;
   if (!app.reloj || partida.final) return "";
@@ -214,7 +208,6 @@ function reloj(app) {
     </div>`;
 }
 
-// el anfitrión termina la partida, los demás la abandonan
 function botonTerminar(ui, soyAnfitrion) {
   if (!ui.confirmarFin) {
     return `<button class="boton boton--texto" data-accion="pedirFin">${soyAnfitrion ? "Terminar partida" : "Abandonar partida"}</button>`;
@@ -225,7 +218,6 @@ function botonTerminar(ui, soyAnfitrion) {
     <button class="boton boton--texto" data-accion="cancelarFin">No</button>`;
 }
 
-// cuando se espera a alguien que se desconectó
 function avisoAusencia(sala) {
   const partida = sala.partida;
   const esperado = partida.fase === "oferta" ? partida.turno : partida.oferta.receptor;
@@ -241,7 +233,7 @@ function avisoAusencia(sala) {
   return `<p class="ausencia" role="status"><strong>${limpiar(miembro.nombre)}</strong> perdió la conexión.${espera} ${salida}</p>`;
 }
 
-// La mesa: la carta que se está jugando y lo que dijeron de ella, con poco texto
+// Mesa
 function mesa(app) {
   const { sala, ui } = app;
   const partida = sala.partida;
@@ -249,7 +241,6 @@ function mesa(app) {
   const quien = (id) => (id === sala.tuId ? "Tú" : nombre(id));
   const otros = partida.jugadores.filter((j) => j.id !== sala.tuId);
 
-  // 1. Alguien debe ofrecer: en la mesa queda la carta de la ronda anterior
   if (partida.fase === "oferta") {
     const anterior = resultado(partida, ui, nombre, quien);
     if (partida.turno !== sala.tuId) {
@@ -270,12 +261,10 @@ function mesa(app) {
       </div>`;
   }
 
-  // 2. Hay una carta en juego
   const oferta = partida.oferta;
   const camino = `<p class="jugada__camino">${[oferta.pasos[0].de, ...oferta.pasos.map((p) => p.a)].map(quien).join(" → ")}</p>`;
   const dice = `<p class="globo">dice ${dicho(oferta.declaracion)}</p>`;
 
-  // 2a. Ya la miré: debo pasarla
   if (oferta.receptor === sala.tuId && oferta.mirando) {
     const destinos = otros.map((j) => ({ ...j, motivo: oferta.destinatarios.includes(j.id) ? null : "Ya vio la carta" }));
     const listo = ui.receptor && ui.declaracion;
@@ -291,7 +280,6 @@ function mesa(app) {
       </div>`;
   }
 
-  // 2b. Me la ofrecen: respondo o la miro
   if (oferta.receptor === sala.tuId) {
     const puedoPasar = oferta.destinatarios.length > 0;
     return `
@@ -308,7 +296,6 @@ function mesa(app) {
       </div>`;
   }
 
-  // 2c. Lo ven los demás (la carta solo se ve de frente si ya la viste)
   return `
     <div class="jugada">
       ${oferta.carta ? carta(oferta.carta) : reverso()}
@@ -319,12 +306,10 @@ function mesa(app) {
     </div>`;
 }
 
-// el bicho que alguien dijo, con su dibujo
 function dicho(id) {
   return `<span class="dicho es-${id}"><img src="${imagenDe(id)}" alt="">${bicho(id).nombre}</span>`;
 }
 
-// La ronda anterior: la carta boca arriba con un sello de verdad o mentira
 function resultado(partida, ui, nombre, quien) {
   const r = partida.ultima;
   if (!r) return "";
@@ -393,7 +378,6 @@ function pantallaFinal(app) {
 
 // Chat de la sala
 
-// el botón o el chat abierto
 function chat(app) {
   const { sala, ui } = app;
   if (!ui.chatAbierto) {
@@ -403,7 +387,6 @@ function chat(app) {
         Chat${sinLeer ? ` <span class="chat__sin-leer" aria-label="${sinLeer} sin leer">${sinLeer}</span>` : ""}
       </button>`;
   }
-  // limpiar() para que nadie meta HTML
   const mensajes = sala.chat.map(
     (m) => `<li${m.idAutor === sala.tuId ? ' class="chat__mio"' : ""}><strong>${limpiar(m.autor)}</strong> ${limpiar(m.texto)}</li>`
   );
@@ -423,7 +406,7 @@ function chat(app) {
     </section>`;
 }
 
-// Chat de voz (abajo a la izquierda): un botón para entrar y, ya dentro, el micrófono que se prende y apaga
+// Chat de voz
 
 function panelVoz(app, voz) {
   const { sala, ui } = app;
@@ -463,10 +446,8 @@ function panelVoz(app, voz) {
     </section>`;
 }
 
-// Texto del estado de una conexión de voz
 function estadoVoz(c, turn) {
   if (c.estado === "connected") return c.ruta?.tipo === "turn" ? `por TURN (${c.ruta.protocolo})` : "directa";
-  // tras dos intentos fallidos lo más probable es que entre esas dos redes no haya camino directo
   if (c.intentos >= 2) return turn ? "no conecta ni por TURN" : "sin camino directo: hace falta TURN";
   if (c.estado === "esperando") return "esperando su oferta…";
   if (c.estado === "disconnected") return "se cortó, reconectando…";

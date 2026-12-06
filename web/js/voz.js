@@ -1,41 +1,33 @@
-// Chat de voz con WebRTC. El audio va de navegador a navegador (o por el TURN si la red no deja);
-// el servidor Scala solo reenvía las señales (oferta, respuesta y candidatos) por el WebSocket.
-//
-// Por cada pareja ofrece el de id menor. Cada conexión tiene un "enlace" (un id al azar) que viaja
-// en todas sus señales: así una señal vieja nunca se mezcla con una conexión nueva.
-
-const REVISAR_CADA = 2000; // ms
-const PEDIR_OFERTA_TRAS = 5000; // ms sin oferta antes de pedirla
-const RENDIRSE_TRAS = 15000; // ms intentando antes de rehacer la conexión
-const CORTE_TOLERADO = 6000; // ms "desconectado" antes de rehacerla
+const REVISAR_CADA = 2000;
+const PEDIR_OFERTA_TRAS = 5000;
+const RENDIRSE_TRAS = 15000;
+const CORTE_TOLERADO = 6000;
 
 const ahora = () => Date.now();
 const nuevoEnlace = () => Math.random().toString(36).slice(2, 10);
 
 export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
-  // ?turn en la dirección obliga a usar el TURN: sirve para probar que funciona
   const soloTurn = new URLSearchParams(location.search).has("turn");
 
   let activa = false;
   let silenciado = false;
-  let microfono = null; // MediaStream
-  let configuracion = null; // { iceServers, turn }
+  let microfono = null;
+  let configuracion = null;
   let miId = null;
-  let otros = []; // ids de los demás que están en la voz
-  let audio = null; // AudioContext para medir quién habla
-  let revision = null; // setInterval
-  const medidores = new Map(); // id -> AnalyserNode
-  const pares = new Map(); // id -> { pc, sonido, enlace, ofrezco, pendientes, estado, desde, creado, ruta }
-  const sinPar = new Map(); // id -> { enlace, lista }: candidatos que llegaron antes que la oferta
-  const pedidos = new Map(); // id -> cuándo le pedí una oferta
-  const intentos = new Map(); // id -> conexiones rehechas sin éxito
+  let otros = [];
+  let audio = null;
+  let revision = null;
+  const medidores = new Map();
+  const pares = new Map();
+  const sinPar = new Map();
+  const pedidos = new Map();
+  const intentos = new Map();
 
   const ofrezcoA = (id) => miId < id;
 
   async function activar() {
     if (activa) return;
     if (!navigator.mediaDevices?.getUserMedia) throw new Error("Este navegador no permite usar el micrófono aquí (hace falta HTTPS).");
-    // se crea durante el clic: Safari no deja crearlo después
     audio = new AudioContext();
     try {
       configuracion = await fetch("/voz/servidores").then((r) => r.json());
@@ -82,14 +74,12 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     alCambiar();
   }
 
-  // Tras reconectar el WebSocket se rehacen todas las conexiones
   function reanudar() {
     if (!activa) return;
     soltarTodo();
     avisarServidor(true);
   }
 
-  // Botón "Reconectar voz": rehace todo y pide ofertas nuevas
   function reiniciar() {
     if (!activa) return;
     soltarTodo();
@@ -100,7 +90,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     alCambiar();
   }
 
-  // Se llama con cada estado del servidor: conecta con los que entraron y suelta a los que salieron
   function actualizar(yo, enVoz) {
     miId = yo;
     if (!activa) return;
@@ -110,7 +99,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     for (const id of otros) {
       if (pares.has(id)) continue;
       if (ofrezcoA(id)) crearPar(id, nuevoEnlace());
-      else if (!pedidos.has(id)) pedidos.set(id, ahora()); // se espera la oferta antes de pedirla
+      else if (!pedidos.has(id)) pedidos.set(id, ahora());
     }
   }
 
@@ -119,7 +108,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     enviarSenal(id, { pedir: true });
   }
 
-  // Cada 2 s: pide ofertas que no llegan y rehace las conexiones trabadas
   function revisar() {
     if (!activa) return;
     const t = ahora();
@@ -166,7 +154,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
 
     pc.ontrack = (evento) => {
       sonido.srcObject = evento.streams[0];
-      sonido.play().catch(() => alCambiar()); // si el navegador no deja, se reintenta con el próximo clic
+      sonido.play().catch(() => alCambiar());
       medir(id, evento.streams[0]);
     };
     pc.onicecandidate = (evento) => {
@@ -197,7 +185,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     let par = pares.get(de);
     try {
       if (datos.pedir) {
-        // me piden una oferta nueva (la anterior se perdió o la otra parte se reinició)
         if (ofrezcoA(de) && (!par || ahora() - par.creado > 3000)) {
           if (par && par.estado !== "connected") intentos.set(de, (intentos.get(de) ?? 0) + 1);
           if (par) cerrar(de);
@@ -205,9 +192,8 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
           alCambiar();
         }
       } else if (datos.descripcion?.type === "offer") {
-        if (ofrezcoA(de)) return; // no debería pasar: en esta pareja ofrezco yo
+        if (ofrezcoA(de)) return;
         if (par && par.enlace !== datos.enlace) {
-          // una oferta nueva sobre una conexión que no llegó a conectar cuenta como reintento
           if (par.estado !== "connected") intentos.set(de, (intentos.get(de) ?? 0) + 1);
           cerrar(de);
           par = null;
@@ -223,7 +209,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
         await agregarPendientes(par);
       } else if (datos.candidato) {
         if (par && par.enlace === datos.enlace) {
-          // los candidatos que llegan antes de la descripción se guardan
           if (par.pc.remoteDescription) await par.pc.addIceCandidate(datos.candidato).catch(() => {});
           else par.pendientes.push(datos.candidato);
         } else if (!ofrezcoA(de)) {
@@ -237,7 +222,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     }
   }
 
-  // uno por uno: si alguno falla, los demás se agregan igual
   async function agregarPendientes(par) {
     for (const candidato of par.pendientes.splice(0)) await par.pc.addIceCandidate(candidato).catch(() => {});
   }
@@ -252,7 +236,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     pares.delete(id);
   }
 
-  // Analizador de volumen para marcar a quien habla
   function medir(id, flujo) {
     if (!audio) return;
     const analizador = audio.createAnalyser();
@@ -271,7 +254,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     return energia > 12;
   }
 
-  // El navegador puede bloquear el sonido hasta que la persona haga clic
   function desbloquear() {
     if (!activa) return;
     audio?.resume();
@@ -294,7 +276,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     get silenciado() { return silenciado; },
     get turn() { return configuracion?.turn ?? null; },
     get soloTurn() { return soloTurn; },
-    // estado de cada conexión para mostrarlo; intentos = veces que se rehízo sin lograrlo
     conexion: (id) => {
       const par = pares.get(id);
       return { estado: par?.estado ?? "esperando", ruta: par?.ruta ?? null, intentos: intentos.get(id) ?? 0 };
@@ -302,7 +283,6 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
   };
 }
 
-// Por dónde va el audio: "directa" o "turn" (más el protocolo)
 async function rutaDe(pc) {
   const estadisticas = await pc.getStats();
   let elegido = null;

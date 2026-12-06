@@ -7,7 +7,6 @@ import scala.concurrent.Await
 import scala.concurrent.duration.Duration
 import scala.util.{Failure, Success}
 
-// Usa PORT (8080 por defecto), CARPETA_WEB ("web") y las variables del TURN (ver red/Voz.scala)
 object Main:
   def main(args: Array[String]): Unit =
     val puerto     = sys.env.get("PORT").flatMap(_.toIntOption).getOrElse(8080)
@@ -25,5 +24,4 @@ object Main:
         sistema.terminate()
     }(sistema.executionContext)
 
-    // para que el programa no termine
     Await.result(sistema.whenTerminated, Duration.Inf)

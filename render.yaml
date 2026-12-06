@@ -1,4 +1,3 @@
-# Un servicio web con el Dockerfile; Render pone PORT y HTTPS
 services:
   - type: web
     name: poquer-de-bichos-v3
@@ -6,7 +5,6 @@ services:
     plan: free
     healthCheckPath: /salud
     autoDeploy: true
-    # TURN para el chat de voz (ExpressTURN, ver README); los valores se ponen en el panel de Render
     envVars:
       - key: TURN_URLS
         sync: false

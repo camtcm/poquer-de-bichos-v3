@@ -5,7 +5,6 @@ import org.apache.pekko.actor.typed.{ActorRef, Behavior}
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
 import scala.util.Random
 
-// Guarda las salas abiertas y crea un ActorSala para cada una
 object ActorRecepcion:
 
   type RefJugador = ActorRef[ActorJugador.Mensaje]
@@ -45,7 +44,6 @@ object ActorRecepcion:
           activa(salas - codigo)
     }
 
-  // Sin vocales ni letras que parezcan números
   private val letras      = "BCDFGHJKLMNPQRSTVWXZ"
   private val largoCodigo = 4
 

@@ -5,18 +5,16 @@ import bichos.red.Json.Comando
 import org.apache.pekko.actor.typed.{ActorRef, Behavior, Terminated}
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
 
-// Hay uno por cada navegador conectado
 object ActorJugador:
 
   enum Mensaje:
-    case TextoRecibido(texto: String) // del navegador
+    case TextoRecibido(texto: String)
     case ConexionCerrada
-    case Enviar(json: ujson.Value) // para el navegador
+    case Enviar(json: ujson.Value)
     case EntroASala(sala: ActorRef[ActorSala.Mensaje], sesion: ujson.Value)
     case SalioDeSala(aviso: ujson.Value)
   import Mensaje.*
 
-  // salida = WebSocket del jugador
   def apply(recepcion: ActorRef[ActorRecepcion.Mensaje], salida: ActorRef[String]): Behavior[Mensaje] =
     activo(recepcion, salida, sala = None)
 
@@ -32,7 +30,7 @@ object ActorJugador:
           case TextoRecibido(texto) =>
             (Json.leerComando(texto), sala) match
               case (Left(motivo), _)   => salida ! ujson.write(Json.error(motivo))
-              case (Right(Comando.Ping), _) => () // mantiene viva la conexión
+              case (Right(Comando.Ping), _) => ()
 
               // Sin sala
               case (Right(Comando.Crear(nombre)), None) =>
@@ -62,7 +60,7 @@ object ActorJugador:
             Behaviors.same
 
           case EntroASala(nuevaSala, sesion) =>
-            contexto.watch(nuevaSala) // para saber si la sala se cierra
+            contexto.watch(nuevaSala)
             salida ! ujson.write(sesion)
             activo(recepcion, salida, Some(nuevaSala))
 
