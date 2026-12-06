@@ -75,16 +75,27 @@ la lista de servidores STUN y TURN en `/voz/servidores`.
 
 En redes de universidad, datos móviles o con firewall la conexión directa suele fallar, y hace falta
 un servidor TURN que retransmita el audio. Render no puede alojarlo (solo publica HTTP), así que se usa
-un proveedor y se configura con variables de entorno en Render (*Environment*). Basta una opción:
+un proveedor y se configura con variables de entorno en Render (*Environment*).
+
+Este proyecto usa **ExpressTURN** (plan gratis, 1,000 GB al mes):
+
+| Variable | Valor |
+|---|---|
+| `TURN_URLS` | `turn:free.expressturn.com:3478,turn:free.expressturn.com:3478?transport=tcp` |
+| `TURN_USUARIO` | el usuario que da su panel |
+| `TURN_CLAVE` | la contraseña que da su panel |
+
+El servidor también acepta otros proveedores (basta una opción):
 
 | Proveedor | Variables |
 |---|---|
-| Cloudflare | `CLOUDFLARE_TURN_ID`, `CLOUDFLARE_TURN_TOKEN` |
+| Cloudflare (pide tarjeta) | `CLOUDFLARE_TURN_ID`, `CLOUDFLARE_TURN_TOKEN` |
 | Metered | `METERED_TURN_URL` = `https://<app>.metered.live/api/v1/turn/credentials?apiKey=<clave>` |
-| Cualquier otro (credenciales fijas) | `TURN_URLS` (separadas por comas), `TURN_USUARIO`, `TURN_CLAVE` |
 
-Al arrancar, el servidor muestra cuál usa: `(TURN: cloudflare)`, `(TURN: ninguno)`, etc. Las claves
-no van en el repositorio: el navegador recibe solo credenciales que da el proveedor.
+Al arrancar, el servidor muestra cuál usa: `(TURN: fijo)`, `(TURN: cloudflare)`, `(TURN: ninguno)`, etc.
+Las claves no van en el repositorio. Con credenciales fijas, el navegador sí recibe ese usuario y
+contraseña (WebRTC los necesita para conectarse al TURN); con Cloudflare o Metered recibe credenciales
+temporales.
 
 ### Probar una red
 

@@ -6,9 +6,11 @@ services:
     plan: free
     healthCheckPath: /salud
     autoDeploy: true
-    # TURN para el chat de voz (ver README); los valores se ponen en el panel de Render
+    # TURN para el chat de voz (ExpressTURN, ver README); los valores se ponen en el panel de Render
     envVars:
-      - key: CLOUDFLARE_TURN_ID
+      - key: TURN_URLS
         sync: false
-      - key: CLOUDFLARE_TURN_TOKEN
+      - key: TURN_USUARIO
+        sync: false
+      - key: TURN_CLAVE
         sync: false
