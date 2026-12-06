@@ -276,17 +276,20 @@ function actualizarReloj() {
 let sonido = null;
 function prepararSonido() {
   if (!sonido && window.AudioContext) sonido = new AudioContext();
+  if (sonido?.state === "suspended") sonido.resume(); // algunos navegadores lo pausan solo
 }
 function pitido(frecuencia) {
   if (!sonido) return;
   const oscilador = sonido.createOscillator();
   const volumen = sonido.createGain();
+  const duracion = 0.3; // s
+  oscilador.type = "square"; // más fuerte y claro que el tono puro
   oscilador.frequency.value = frecuencia;
-  volumen.gain.setValueAtTime(0.15, sonido.currentTime);
-  volumen.gain.exponentialRampToValueAtTime(0.001, sonido.currentTime + 0.15);
+  volumen.gain.setValueAtTime(0.35, sonido.currentTime);
+  volumen.gain.exponentialRampToValueAtTime(0.001, sonido.currentTime + duracion);
   oscilador.connect(volumen).connect(sonido.destination);
   oscilador.start();
-  oscilador.stop(sonido.currentTime + 0.15);
+  oscilador.stop(sonido.currentTime + duracion);
 }
 
 render();
