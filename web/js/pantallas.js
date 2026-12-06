@@ -1,7 +1,7 @@
 // Cada pantalla recibe app y devuelve HTML
 
-import { bicho } from "./bichos.js";
-import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar } from "./componentes.js";
+import { bicho, imagenDe } from "./bichos.js";
+import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar, iconoMicrofono, insigniaVoz } from "./componentes.js";
 
 const MIN_JUGADORES = 4;
 const MAX_JUGADORES = 6;
@@ -69,12 +69,11 @@ function pantallaSala(app) {
   const jugadores = sala.miembros.map(
     (m) => `
       <li class="panel">
-        <span class="avatar">${limpiar(m.nombre.charAt(0).toUpperCase())}</span>
+        <span class="avatar">${limpiar(m.nombre.charAt(0).toUpperCase())}${(sala.enVoz ?? []).includes(m.id) ? insigniaVoz : ""}</span>
         <strong>${limpiar(m.nombre)}</strong>
         ${m.id === sala.tuId ? '<span class="etiqueta">Tú</span>' : ""}
         ${m.id === sala.anfitrion ? '<span class="etiqueta">Anfitrión</span>' : ""}
         ${m.conectado ? "" : '<span class="etiqueta etiqueta--aviso">Desconectado</span>'}
-        ${(sala.enVoz ?? []).includes(m.id) ? '<span class="icono-voz" title="En el chat de voz">🎙</span>' : ""}
       </li>`
   );
   const vacios = Array(lugaresLibres).fill('<li class="panel vacio">Lugar libre</li>');
@@ -178,7 +177,6 @@ function pantallaPartida(app) {
         <section class="centro" aria-live="polite">
           ${reloj(app)}
           <div class="mesa">${mesa(app)}</div>
-          ${ultimaJugada(partida, ui)}
         </section>
         <div class="tapete__derecha">${en("derecha")}</div>
 
@@ -243,124 +241,106 @@ function avisoAusencia(sala) {
   return `<p class="ausencia" role="status"><strong>${limpiar(miembro.nombre)}</strong> perdió la conexión.${espera} ${salida}</p>`;
 }
 
-// cambia según la fase y a quién le toca
+// La mesa: la carta que se está jugando y lo que dijeron de ella, con poco texto
 function mesa(app) {
   const { sala, ui } = app;
   const partida = sala.partida;
   const nombre = (id) => limpiar(partida.jugadores.find((j) => j.id === id).nombre);
+  const quien = (id) => (id === sala.tuId ? "Tú" : nombre(id));
   const otros = partida.jugadores.filter((j) => j.id !== sala.tuId);
 
-  // 1. Alguien debe ofrecer
+  // 1. Alguien debe ofrecer: en la mesa queda la carta de la ronda anterior
   if (partida.fase === "oferta") {
+    const anterior = resultado(partida, ui, nombre, quien);
     if (partida.turno !== sala.tuId) {
-      return `<h2>Espera tu turno</h2><p>${nombre(partida.turno)} está eligiendo una carta para ofrecer.</p>`;
+      return anterior || `<p class="suave">${nombre(partida.turno)} elige una carta…</p>`;
     }
     if (ui.carta === null) {
-      return `<h2>Tu turno</h2><p>Elige una carta de tu mano para ofrecerla.</p>`;
+      return `${anterior}<p class="mesa__pista">Te toca: elige una carta de tu mano</p>`;
     }
-    const elegida = partida.tuMano[ui.carta];
     const listo = ui.receptor && ui.declaracion;
     return `
-      <h2>Prepara tu oferta</h2>
-      <div class="mesa__contenido">
-        ${carta(elegida)}
-        <div class="mesa__texto">
-          ${selectorJugador("¿A quién se la ofreces?", otros, ui.receptor)}
-          ${selectorBicho("¿Qué vas a decir que es? Puedes mentir.", ui.declaracion)}
-          <div class="fila">
-            <button class="boton boton--primario" data-accion="ofrecer" ${listo ? "" : "disabled"}>
-              ${listo ? `Ofrecer a ${nombre(ui.receptor)} diciendo «${bicho(ui.declaracion).una}»` : "Ofrecer carta"}
-            </button>
-          </div>
+      <div class="jugada">
+        ${carta(partida.tuMano[ui.carta])}
+        <div class="jugada__elegir">
+          ${selectorJugador("¿A quién?", otros, ui.receptor)}
+          ${selectorBicho("¿Qué dices que es?", ui.declaracion)}
+          <button class="boton boton--primario" data-accion="ofrecer" ${listo ? "" : "disabled"}>Ofrecer</button>
         </div>
       </div>`;
   }
 
   // 2. Hay una carta en juego
   const oferta = partida.oferta;
-  const dice = `«Es ${bicho(oferta.declaracion).una}»`;
-  const cartaEnJuego = oferta.carta ? carta(oferta.carta) : reverso();
+  const camino = `<p class="jugada__camino">${[oferta.pasos[0].de, ...oferta.pasos.map((p) => p.a)].map(quien).join(" → ")}</p>`;
+  const dice = `<p class="globo">dice ${dicho(oferta.declaracion)}</p>`;
 
-  if (oferta.receptor !== sala.tuId) {
-    const espera = oferta.mirando
-      ? `${nombre(oferta.receptor)} miró la carta y está eligiendo a quién pasarla.`
-      : `${nombre(oferta.receptor)} está decidiendo si le cree.`;
+  // 2a. Ya la miré: debo pasarla
+  if (oferta.receptor === sala.tuId && oferta.mirando) {
+    const destinos = otros.map((j) => ({ ...j, motivo: oferta.destinatarios.includes(j.id) ? null : "Ya vio la carta" }));
+    const listo = ui.receptor && ui.declaracion;
     return `
-      <h2>Espera tu turno</h2>
-      <div class="mesa__contenido">
-        ${cartaEnJuego}
-        <div class="mesa__texto">
-          ${recorrido(oferta, nombre)}
-          <p>${espera}</p>
-          ${oferta.carta ? '<p class="suave pequeno">Solo quienes ya vieron la carta pueden verla aquí.</p>' : ""}
+      <div class="jugada">
+        ${carta(oferta.carta, { revelada: true })}
+        <div class="jugada__elegir">
+          ${camino}${dice}
+          ${selectorJugador("¿A quién la pasas?", destinos, ui.receptor)}
+          ${selectorBicho("¿Qué dices que es?", ui.declaracion)}
+          <button class="boton boton--primario" data-accion="pasar" ${listo ? "" : "disabled"}>Pasar</button>
         </div>
       </div>`;
   }
 
-  // 2a. Ya la miré: debo pasarla
-  if (oferta.mirando) {
-    const destinos = otros.map((j) => ({
-      ...j,
-      motivo: oferta.destinatarios.includes(j.id) ? null : "Ya vio la carta",
-    }));
-    const listo = ui.receptor && ui.declaracion;
+  // 2b. Me la ofrecen: respondo o la miro
+  if (oferta.receptor === sala.tuId) {
+    const puedoPasar = oferta.destinatarios.length > 0;
     return `
-      <h2>Elige a quién pasarla</h2>
-      <div class="mesa__contenido">
-        ${carta(oferta.carta, { revelada: true })}
-        <div class="mesa__texto">
-          <p>${nombre(oferta.oferente)} dijo ${dice}. Solo tú ves la carta.</p>
-          ${selectorJugador("¿A quién se la pasas?", destinos, ui.receptor)}
-          ${selectorBicho("¿Qué vas a decir que es? Puedes mantener o cambiar la declaración.", ui.declaracion)}
+      <div class="jugada">
+        ${reverso()}
+        <div class="jugada__info">
+          ${camino}${dice}
           <div class="fila">
-            <button class="boton boton--primario" data-accion="pasar" ${listo ? "" : "disabled"}>
-              ${listo ? `Pasar a ${nombre(ui.receptor)} diciendo «${bicho(ui.declaracion).una}»` : "Pasar carta"}
-            </button>
+            <button class="boton boton--verdad" data-accion="responder" data-valor="verdad">Verdad</button>
+            <button class="boton boton--mentira" data-accion="responder" data-valor="mentira">Mentira</button>
+            ${puedoPasar ? '<button class="boton boton--claro" data-accion="mirar">Mirar y pasar</button>' : ""}
           </div>
         </div>
       </div>`;
   }
 
-  // 2b. Respondo o miro
-  const puedoPasar = oferta.destinatarios.length > 0;
+  // 2c. Lo ven los demás (la carta solo se ve de frente si ya la viste)
   return `
-    <h2>¿Le crees a ${nombre(oferta.oferente)}?</h2>
-    <div class="mesa__contenido">
-      ${reverso()}
-      <div class="mesa__texto">
-        <p>${nombre(oferta.oferente)} te ofrece esta carta y dice:</p>
-        <p class="cita">${dice}</p>
-        ${oferta.pasos.length > 1 ? recorrido(oferta, nombre) : ""}
-        <div class="fila">
-          <button class="boton boton--verdad" data-accion="responder" data-valor="verdad">Es verdad</button>
-          <button class="boton boton--mentira" data-accion="responder" data-valor="mentira">Es mentira</button>
-          ${puedoPasar ? '<button class="boton boton--claro" data-accion="mirar">Mirar y pasar</button>' : ""}
-        </div>
-        ${puedoPasar ? "" : '<p class="suave pequeno">Todos los demás ya vieron la carta: tienes que responder.</p>'}
+    <div class="jugada">
+      ${oferta.carta ? carta(oferta.carta) : reverso()}
+      <div class="jugada__info">
+        ${camino}${dice}
+        ${oferta.mirando ? `<p class="suave pequeno">${nombre(oferta.receptor)} la miró y la va a pasar</p>` : ""}
       </div>
     </div>`;
 }
 
-function recorrido(oferta, nombre) {
-  const pasos = oferta.pasos.map(
-    (p) => `<li>${nombre(p.de)} → ${nombre(p.a)}: «${bicho(p.declaracion).una}»</li>`
-  );
-  return `<ol class="pasos">${pasos.join("")}</ol>`;
+// el bicho que alguien dijo, con su dibujo
+function dicho(id) {
+  return `<span class="dicho es-${id}"><img src="${imagenDe(id)}" alt="">${bicho(id).nombre}</span>`;
 }
 
-function ultimaJugada(partida, ui) {
+// La ronda anterior: la carta boca arriba con un sello de verdad o mentira
+function resultado(partida, ui, nombre, quien) {
   const r = partida.ultima;
   if (!r) return "";
-  const nombre = (id) => limpiar(partida.jugadores.find((j) => j.id === id).nombre);
+  const eraVerdad = r.carta === r.declaracion;
   return `
-    <aside class="ultima" aria-label="Última jugada">
-      ${carta(r.carta, { revelada: ui.rondaNueva, tamano: "mini" })}
-      <p class="pequeno">
-        <strong>Última jugada:</strong> ${nombre(r.oferente)} dijo «${bicho(r.declaracion).una}» y era <strong>${bicho(r.carta).una}</strong>.
-        ${nombre(r.receptor)} respondió «${r.dijoVerdad ? "verdad" : "mentira"}» y ${r.acerto ? "acertó" : "se equivocó"};
-        <strong>${nombre(r.penalizado)}</strong> se queda la carta.
-      </p>
-    </aside>`;
+    <div class="jugada">
+      <div class="resultado__carta">
+        ${carta(r.carta, { revelada: ui.rondaNueva })}
+        <span class="sello sello--${eraVerdad ? "verdad" : "mentira"}">${eraVerdad ? "Verdad" : "Mentira"}</span>
+      </div>
+      <div class="jugada__info">
+        <p class="jugada__camino">${quien(r.oferente)} → ${quien(r.receptor)}</p>
+        <p class="globo">dijo ${dicho(r.declaracion)}</p>
+        <p class="pequeno">${nombre(r.receptor)} ${r.acerto ? "acertó ✓" : "falló ✗"} · <strong>${nombre(r.penalizado)}</strong> se la queda</p>
+      </div>
+    </div>`;
 }
 
 // Final
@@ -439,7 +419,7 @@ function chat(app) {
     </section>`;
 }
 
-// Chat de voz (abajo a la izquierda)
+// Chat de voz (abajo a la izquierda): un botón para entrar y, ya dentro, el micrófono que se prende y apaga
 
 function panelVoz(app, voz) {
   const { sala, ui } = app;
@@ -448,28 +428,34 @@ function panelVoz(app, voz) {
   if (!voz.activa) {
     return `
       <button class="boton voz__abrir" data-accion="unirseVoz">
-        🎙 Unirse a la voz${enVoz.length ? ` <span class="chat__sin-leer">${enVoz.length}</span>` : ""}
+        ${iconoMicrofono()} Unirse a la voz${enVoz.length ? ` <span class="voz__cuantos">${enVoz.length} dentro</span>` : ""}
       </button>`;
   }
   const filas = enVoz
     .filter((id) => id !== sala.tuId)
-    .map((id) => `<li data-voz-id="${id}"><strong>${nombre(id)}</strong> <span class="suave">${estadoVoz(voz.conexion(id), voz.turn)}</span></li>`);
+    .map((id) => `<li><strong>${nombre(id)}</strong> <span class="suave">${estadoVoz(voz.conexion(id), voz.turn)}</span></li>`);
   return `
-    <section class="panel voz" aria-label="Chat de voz">
-      <div class="voz__fila">
-        <span class="voz__yo ${voz.silenciado ? "voz__yo--mudo" : ""}" data-voz-id="${sala.tuId}" title="Tu micrófono">🎙</span>
-        <button class="boton boton--texto" data-accion="alternarMicrofono">${voz.silenciado ? "Activar micrófono" : "Silenciar"}</button>
-        <button class="boton boton--texto" data-accion="alternarPanelVoz">${ui.vozAbierta ? "Ocultar" : "Detalles"}</button>
-        <button class="boton boton--texto" data-accion="salirVoz">Salir</button>
-      </div>
-      ${voz.bloqueado ? '<button class="boton boton--primario" data-accion="escucharVoz">Toca aquí para escuchar</button>' : ""}
+    <section class="voz" aria-label="Chat de voz">
       ${
         ui.vozAbierta
-          ? `<ul class="voz__lista">${filas.join("") || '<li class="suave">Nadie más en la voz.</li>'}</ul>
-             <p class="suave pequeno">TURN: ${voz.turn ?? "no configurado"}${voz.soloTurn ? " (forzado)" : ""}</p>
-             <button class="boton boton--texto" data-accion="reiniciarVoz">Reconectar voz</button>`
+          ? `<div class="panel voz__detalles">
+               <ul class="voz__lista">${filas.join("") || '<li class="suave">Nadie más en la voz.</li>'}</ul>
+               <p class="suave pequeno">TURN: ${voz.turn ?? "no configurado"}${voz.soloTurn ? " (forzado)" : ""}</p>
+               <div class="fila">
+                 <button class="boton boton--texto" data-accion="reiniciarVoz">Reconectar</button>
+                 <button class="boton boton--texto" data-accion="salirVoz">Salir de la voz</button>
+               </div>
+             </div>`
           : ""
       }
+      ${voz.bloqueado ? '<button class="boton boton--primario" data-accion="escucharVoz">Toca para escuchar</button>' : ""}
+      <div class="voz__barra">
+        <button class="voz__mic ${voz.silenciado ? "voz__mic--apagado" : ""}" data-accion="alternarMicrofono" data-voz-id="${sala.tuId}"
+                aria-pressed="${!voz.silenciado}" title="${voz.silenciado ? "Micrófono apagado: toca para hablar" : "Micrófono prendido: toca para silenciar"}">
+          ${iconoMicrofono(voz.silenciado)}
+        </button>
+        <button class="voz__mas" data-accion="alternarPanelVoz" aria-expanded="${ui.vozAbierta}" title="Quién está en la voz">${enVoz.length}</button>
+      </div>
     </section>`;
 }
 

@@ -5,7 +5,7 @@ import org.apache.pekko.actor.typed.{ActorSystem, Props}
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.{ContentTypes, HttpEntity}
 import org.apache.pekko.http.scaladsl.model.headers.`Cache-Control`
-import org.apache.pekko.http.scaladsl.model.headers.CacheDirectives.`no-store`
+import org.apache.pekko.http.scaladsl.model.headers.CacheDirectives.{`no-cache`, `no-store`}
 import org.apache.pekko.http.scaladsl.model.ws.{BinaryMessage, Message, TextMessage}
 import org.apache.pekko.http.scaladsl.server.Directives.*
 import org.apache.pekko.http.scaladsl.server.Route
@@ -46,8 +46,13 @@ object Servidor:
         }
       },
       path("salud")(complete("ok")), // Render revisa esta ruta
-      pathEndOrSingleSlash(getFromFile(s"$carpetaWeb/index.html")),
-      getFromDirectory(carpetaWeb)
+      // no-cache: el navegador pregunta si cambió (ETag) y así nunca mezcla archivos de dos versiones
+      respondWithHeader(`Cache-Control`(`no-cache`)) {
+        concat(
+          pathEndOrSingleSlash(getFromFile(s"$carpetaWeb/index.html")),
+          getFromDirectory(carpetaWeb)
+        )
+      }
     )
 
   // cada WebSocket tiene su propio ActorJugador

@@ -39,6 +39,16 @@ export function penalizaciones(lista) {
   return `<div class="penalizaciones">${fichas.join("") || '<span class="suave pequeno">Sin penalizaciones</span>'}</div>`;
 }
 
+// Micrófono dibujado (tachado si está apagado)
+export function iconoMicrofono(apagado = false) {
+  return `<svg class="icono" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>
+    ${apagado ? '<path d="M4 4l16 16" stroke-width="2.4"/>' : ""}</svg>`;
+}
+
+// Puntito con micrófono en la esquina del avatar: está en la voz
+export const insigniaVoz = `<span class="insignia-voz" title="En el chat de voz" aria-label="En el chat de voz">${iconoMicrofono()}</span>`;
+
 // Un jugador sentado a la mesa. Con elegible se puede tocar para darle la carta
 export function asiento(jugador, opciones = {}) {
   const { posicion = "", enTurno, conectado = true, conReloj, elegible, elegido, enVoz, tu } = opciones;
@@ -57,11 +67,11 @@ export function asiento(jugador, opciones = {}) {
   return `
     <div class="${clases.join(" ")}" ${accion}>
       <div class="asiento__avatar" ${conReloj ? "data-reloj" : ""} data-voz-id="${jugador.id}">
-        <span>${limpiar(jugador.nombre.charAt(0).toUpperCase())}</span>
+        <span class="inicial">${limpiar(jugador.nombre.charAt(0).toUpperCase())}</span>
+        ${enVoz ? insigniaVoz : ""}
       </div>
       <div class="asiento__nombre">
         ${nombre}${tu ? ' <span class="suave pequeno">(tú)</span>' : ""}
-        ${enVoz ? '<span class="icono-voz" title="En el chat de voz" aria-label="En el chat de voz">🎙</span>' : ""}
       </div>
       ${tu ? "" : `<div class="asiento__cartas" title="${jugador.cartasEnMano} cartas en mano"><span class="abanico">${dorsos}</span>${jugador.cartasEnMano}</div>`}
       ${conectado ? "" : '<span class="etiqueta etiqueta--aviso">Desconectado</span>'}
