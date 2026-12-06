@@ -191,7 +191,6 @@ const acciones = {
 };
 
 raiz.addEventListener("click", (evento) => {
-  prepararSonido();
   voz.desbloquear();
   const elemento = evento.target.closest("[data-accion]");
   if (!elemento || elemento.disabled) return;
@@ -272,14 +271,28 @@ function actualizarReloj() {
   }
 }
 
-// El navegador solo deja sonar después de un clic
+// El navegador solo deja sonar después de que la persona toque algo
 let sonido = null;
 function prepararSonido() {
-  if (!sonido && window.AudioContext) sonido = new AudioContext();
-  if (sonido?.state === "suspended") sonido.resume(); // algunos navegadores lo pausan solo
+  const Contexto = window.AudioContext ?? window.webkitAudioContext;
+  if (!sonido && Contexto) {
+    sonido = new Contexto();
+    // Safari: hay que sonar algo (aquí, silencio) durante el toque para desbloquear el audio
+    const fuente = sonido.createBufferSource();
+    fuente.buffer = sonido.createBuffer(1, 1, 22050);
+    fuente.connect(sonido.destination);
+    fuente.start(0);
+  }
+  // Safari lo deja "suspended" o "interrupted" al cambiar de pestaña
+  if (sonido && sonido.state !== "running") sonido.resume();
+}
+// cualquier toque, clic o tecla sirve
+for (const evento of ["pointerdown", "touchend", "click", "keydown"]) {
+  document.addEventListener(evento, prepararSonido, { capture: true });
 }
 function pitido(frecuencia) {
   if (!sonido) return;
+  if (sonido.state !== "running") sonido.resume();
   const oscilador = sonido.createOscillator();
   const volumen = sonido.createGain();
   const duracion = 0.3; // s
