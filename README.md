@@ -51,44 +51,31 @@ Para detenerlo: `Ctrl+C`.
 Si a alguien se le acaba el tiempo, el servidor juega por esa persona: ofrece su primera carta al
 siguiente diciendo la verdad, le cree a quien le ofreció la carta o la pasa sin cambiar lo que se dice.
 
-Para probar en una computadora, abrir 4 pestañas: cada una es un jugador.
-En la misma red, los demás pueden entrar con `http://IP-DE-LA-COMPUTADORA:8080`.
-
 ## Chat de voz
 
-Con **Unirse a la voz** (abajo a la izquierda) se habla con los demás de la sala. El audio va directo
-entre navegadores (WebRTC). El servidor Scala reenvía las señales para conectarlos y entrega la lista
-de servidores STUN y TURN en `/voz/servidores`.
-
-- El micrófono funciona con HTTPS o en `localhost`. Con `http://IP-DE-LA-COMPUTADORA:8080` el
-  navegador no deja usarlo.
-- Al tocar el número junto al micrófono se ve quién está en la voz y si cada conexión es *directa*
-  o va *por TURN*.
+- **Unirse a la voz** (abajo a la izquierda) entra al chat de voz; el micrófono se prende y apaga
+  con un toque.
+- El audio va directo entre navegadores (WebRTC). El servidor Scala reenvía las señales para
+  conectarlos.
+- Si la conexión directa falla (datos móviles, universidad, firewall), el audio pasa por un servidor
+  TURN.
+- El número junto al micrófono muestra quién está en la voz y si cada conexión es *directa* o
+  *por TURN*.
+- El micrófono requiere HTTPS o `localhost`.
 
 ### TURN
 
-En redes de universidad, datos móviles o con firewall la conexión directa suele fallar, y hace falta
-un servidor TURN que retransmita el audio. Render no puede alojarlo porque publica únicamente HTTP, así
-que se usa un proveedor y se configura con variables de entorno en Render (*Environment*).
-
-Se usa **ExpressTURN** (plan gratis, 1,000 GB al mes):
+Se usa **ExpressTURN** (plan gratis, 1,000 GB al mes), con estas variables de entorno en Render:
 
 | Variable | Valor |
 |---|---|
 | `TURN_URLS` | `turn:free.expressturn.com:3478,turn:free.expressturn.com:3478?transport=tcp` |
-| `TURN_USUARIO` | el usuario que da su panel |
-| `TURN_CLAVE` | la contraseña que da su panel |
+| `TURN_USUARIO` | usuario del panel de ExpressTURN |
+| `TURN_CLAVE` | contraseña del panel de ExpressTURN |
 
-Al arrancar, el servidor muestra `(TURN: fijo)` si encontró las variables o `(TURN: ninguno)` si no.
-Sin ellas (por ejemplo, en local) la voz usa STUN y funciona dentro de la misma red.
-Las claves no van en el repositorio, pero el navegador sí recibe ese usuario y contraseña
-(WebRTC los necesita para conectarse al TURN).
+Sin estas variables (por ejemplo, en local) la voz funciona dentro de la misma red.
 
-### Probar una red
+### Probar
 
-1. Abrir `/prueba-voz.html` desde la red que se quiere probar. La prueba se hace sola y en unos
-   segundos dice si la voz funciona en esa red.
-2. Para comprobar que el TURN funciona, entrar al juego con `?turn` al final de la dirección
-   (por ejemplo `https://tu-app.onrender.com/?turn`): así el audio no puede ir directo y pasa por el
-   TURN. Si en la lista de la voz aparece *por TURN*, la voz funcionará aunque la red bloquee la
-   conexión directa.
+- `/prueba-voz.html` dice si la voz funciona en la red actual.
+- `?turn` al final de la dirección obliga a usar el TURN, para comprobar que responde.
