@@ -10,8 +10,6 @@ import scala.util.Random
 
 object ActorSala:
 
-  type RefJugador = ActorRef[ActorJugador.Mensaje]
-
   enum Mensaje:
     case Unirse(nombre: String, jugador: RefJugador)
     case Reconectar(ficha: String, jugador: RefJugador)
@@ -74,6 +72,13 @@ object ActorSala:
         difundir(conReloj)
         activa(conReloj, timers)
 
+      def intentar(jugador: RefJugador, resultado: Either[String, Estado]): Behavior[Mensaje] =
+        resultado match
+          case Right(nuevo) => continuar(nuevo)
+          case Left(motivo) =>
+            rechazar(jugador, motivo)
+            Behaviors.same
+
       mensaje match
         case Unirse(nombre, jugador) =>
           agregarMiembro(estado, nombre, jugador, UUID.randomUUID().toString) match
@@ -119,39 +124,11 @@ object ActorSala:
                 continuar(nuevo)
               else continuar(estado.copy(miembros = quedan, enVoz = enVoz))
 
-        case Iniciar(jugador) =>
-          iniciarPartida(estado, jugador, Random.nextLong()) match
-            case Right(nuevo) => continuar(nuevo)
-            case Left(motivo) =>
-              rechazar(jugador, motivo)
-              Behaviors.same
-
-        case VolverASala(jugador) =>
-          if estado.esAnfitrion(jugador) then continuar(estado.copy(miembros = estado.conectados, partida = None))
-          else
-            rechazar(jugador, "Solo el anfitrión puede volver a la sala de espera.")
-            Behaviors.same
-
-        case Jugar(jugador, accion) =>
-          aplicarJugada(estado, jugador, accion) match
-            case Right(nuevo) => continuar(nuevo)
-            case Left(motivo) =>
-              rechazar(jugador, motivo)
-              Behaviors.same
-
-        case Chat(jugador, texto) =>
-          agregarChat(estado, jugador, texto) match
-            case Right(nuevo) => continuar(nuevo)
-            case Left(motivo) =>
-              rechazar(jugador, motivo)
-              Behaviors.same
-
-        case ElegirTiempo(jugador, segundos) =>
-          elegirTiempo(estado, jugador, segundos) match
-            case Right(nuevo) => continuar(nuevo)
-            case Left(motivo) =>
-              rechazar(jugador, motivo)
-              Behaviors.same
+        case Iniciar(jugador)                => intentar(jugador, iniciarPartida(estado, jugador, Random.nextLong()))
+        case VolverASala(jugador)            => intentar(jugador, volverASala(estado, jugador))
+        case Jugar(jugador, accion)          => intentar(jugador, aplicarJugada(estado, jugador, accion))
+        case Chat(jugador, texto)            => intentar(jugador, agregarChat(estado, jugador, texto))
+        case ElegirTiempo(jugador, segundos) => intentar(jugador, elegirTiempo(estado, jugador, segundos))
 
         case TiempoAgotado(marca) =>
           jugarPorTiempo(estado, marca) match
@@ -238,6 +215,10 @@ object ActorSala:
       Reglas
         .nuevaPartida(jugadores.map(m => (m.id, m.nombre)), semilla)
         .map(partida => estado.copy(miembros = jugadores, partida = Some(partida), partidas = estado.partidas + 1))
+
+  def volverASala(estado: Estado, jugador: RefJugador): Either[String, Estado] =
+    if estado.esAnfitrion(jugador) then Right(estado.copy(miembros = estado.conectados, partida = None))
+    else Left("Solo el anfitrión puede volver a la sala de espera.")
 
   def aplicarJugada(estado: Estado, jugador: RefJugador, accion: Accion): Either[String, Estado] =
     (estado.miembroDe(jugador), estado.partida) match

@@ -35,15 +35,15 @@
       pc.close();
 
       const [clase, texto] = tipos.has("relay")
-        ? ["bien", "✓ La voz funciona en esta red"]
+        ? ["bien", "La voz funciona en esta red"]
         : tipos.has("srflx")
           ? ["regular", "Puede funcionar, pero sin TURN algunas redes no conectan"]
-          : ["mal", "✗ La voz no funciona en esta red"];
+          : ["mal", "La voz no funciona en esta red"];
       resultado.className = `resultado ${clase}`;
       resultado.textContent = texto;
     })().catch(() => {
       resultado.className = "resultado mal";
-      resultado.textContent = "✗ No se pudo hacer la prueba";
+      resultado.textContent = "No se pudo hacer la prueba";
     });
   </script>
 </body>

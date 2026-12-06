@@ -85,7 +85,7 @@ function recibirEstado(nuevo) {
   app.ui.rondaNueva = Boolean(anterior && actual && anterior.ronda !== actual.ronda);
   app.reloj = nuevo.reloj ? { vence: performance.now() + nuevo.reloj.restante, total: nuevo.reloj.total * 1000 } : null;
   app.sala = nuevo;
-  voz.actualizar(nuevo.tuId, nuevo.enVoz ?? []);
+  voz.actualizar(nuevo.tuId, nuevo.enVoz);
 }
 
 function ultimoMensaje(sala) {

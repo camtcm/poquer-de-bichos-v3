@@ -4,6 +4,10 @@ export function limpiar(texto) {
   return String(texto).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+export function inicial(nombre) {
+  return limpiar(nombre.charAt(0).toUpperCase());
+}
+
 export function carta(id, opciones = {}) {
   const clases = ["carta", `es-${id}`];
   if (opciones.revelada) clases.push("carta--revelada");
@@ -57,7 +61,7 @@ export function asiento(jugador, opciones = {}) {
   return `
     <div class="${clases.join(" ")}" ${accion}>
       <div class="asiento__avatar" ${conReloj ? "data-reloj" : ""} data-voz-id="${jugador.id}">
-        <span class="inicial">${limpiar(jugador.nombre.charAt(0).toUpperCase())}</span>
+        <span class="inicial">${inicial(jugador.nombre)}</span>
         ${enVoz ? insigniaVoz : ""}
       </div>
       <div class="asiento__nombre">

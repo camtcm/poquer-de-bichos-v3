@@ -24,6 +24,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
   const intentos = new Map();
 
   const ofrezcoA = (id) => miId < id;
+  const sumarIntento = (id) => intentos.set(id, (intentos.get(id) ?? 0) + 1);
 
   async function activar() {
     if (activa) return;
@@ -119,7 +120,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
       const fallida = par && par.estado === "failed";
       if (!par || sinAvanzar || cortada || fallida) {
         cambio = true;
-        if (par) intentos.set(id, (intentos.get(id) ?? 0) + 1);
+        if (par) sumarIntento(id);
         if (ofrezcoA(id)) {
           if (par) cerrar(id);
           crearPar(id, nuevoEnlace());
@@ -186,7 +187,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
     try {
       if (datos.pedir) {
         if (ofrezcoA(de) && (!par || ahora() - par.creado > 3000)) {
-          if (par && par.estado !== "connected") intentos.set(de, (intentos.get(de) ?? 0) + 1);
+          if (par && par.estado !== "connected") sumarIntento(de);
           if (par) cerrar(de);
           crearPar(de, nuevoEnlace());
           alCambiar();
@@ -194,7 +195,7 @@ export function crearVoz({ enviarSenal, avisarServidor, alCambiar }) {
       } else if (datos.descripcion?.type === "offer") {
         if (ofrezcoA(de)) return;
         if (par && par.enlace !== datos.enlace) {
-          if (par.estado !== "connected") intentos.set(de, (intentos.get(de) ?? 0) + 1);
+          if (par.estado !== "connected") sumarIntento(de);
           cerrar(de);
           par = null;
         }

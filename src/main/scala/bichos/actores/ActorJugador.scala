@@ -5,6 +5,8 @@ import bichos.red.Json.Comando
 import org.apache.pekko.actor.typed.{ActorRef, Behavior, Terminated}
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
 
+type RefJugador = ActorRef[ActorJugador.Mensaje]
+
 object ActorJugador:
 
   enum Mensaje:

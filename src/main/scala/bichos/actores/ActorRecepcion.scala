@@ -7,8 +7,6 @@ import scala.util.Random
 
 object ActorRecepcion:
 
-  type RefJugador = ActorRef[ActorJugador.Mensaje]
-
   enum Mensaje:
     case CrearSala(nombre: String, jugador: RefJugador)
     case UnirseASala(codigo: String, nombre: String, jugador: RefJugador)

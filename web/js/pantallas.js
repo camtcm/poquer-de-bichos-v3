@@ -1,5 +1,5 @@
 import { bicho, imagenDe } from "./bichos.js";
-import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar, iconoMicrofono, insigniaVoz } from "./componentes.js";
+import { carta, reverso, penalizaciones, asiento, selectorJugador, selectorBicho, limpiar, inicial, iconoMicrofono, insigniaVoz } from "./componentes.js";
 
 const MIN_JUGADORES = 4;
 const MAX_JUGADORES = 6;
@@ -67,7 +67,7 @@ function pantallaSala(app) {
   const jugadores = sala.miembros.map(
     (m) => `
       <li class="panel">
-        <span class="avatar">${limpiar(m.nombre.charAt(0).toUpperCase())}${(sala.enVoz ?? []).includes(m.id) ? insigniaVoz : ""}</span>
+        <span class="avatar">${inicial(m.nombre)}${sala.enVoz.includes(m.id) ? insigniaVoz : ""}</span>
         <strong>${limpiar(m.nombre)}</strong>
         ${m.id === sala.tuId ? '<span class="etiqueta">Tú</span>' : ""}
         ${m.id === sala.anfitrion ? '<span class="etiqueta">Anfitrión</span>' : ""}
@@ -132,7 +132,7 @@ function pantallaPartida(app) {
   const partida = sala.partida;
   const yo = partida.jugadores.find((j) => j.id === sala.tuId);
   const conectado = (id) => sala.miembros.some((m) => m.id === id && m.conectado);
-  const enVoz = (id) => (sala.enVoz ?? []).includes(id);
+  const enVoz = (id) => sala.enVoz.includes(id);
   const meTocaOfrecer = partida.fase === "oferta" && partida.turno === sala.tuId;
   const elegibles = receptoresPosibles(app);
 
@@ -249,16 +249,7 @@ function mesa(app) {
     if (ui.carta === null) {
       return `${anterior}<p class="mesa__pista">Te toca: elige una carta de tu mano</p>`;
     }
-    const listo = ui.receptor && ui.declaracion;
-    return `
-      <div class="jugada">
-        ${carta(partida.tuMano[ui.carta])}
-        <div class="jugada__elegir">
-          ${selectorJugador("¿A quién?", otros, ui.receptor)}
-          ${selectorBicho("¿Qué dices que es?", ui.declaracion)}
-          <button class="boton boton--primario" data-accion="ofrecer" ${listo ? "" : "disabled"}>Ofrecer</button>
-        </div>
-      </div>`;
+    return elegir(ui, carta(partida.tuMano[ui.carta]), "", selectorJugador("¿A quién?", otros, ui.receptor), "ofrecer", "Ofrecer");
   }
 
   const oferta = partida.oferta;
@@ -267,17 +258,7 @@ function mesa(app) {
 
   if (oferta.receptor === sala.tuId && oferta.mirando) {
     const destinos = otros.map((j) => ({ ...j, motivo: oferta.destinatarios.includes(j.id) ? null : "Ya vio la carta" }));
-    const listo = ui.receptor && ui.declaracion;
-    return `
-      <div class="jugada">
-        ${carta(oferta.carta, { revelada: true })}
-        <div class="jugada__elegir">
-          ${camino}${dice}
-          ${selectorJugador("¿A quién la pasas?", destinos, ui.receptor)}
-          ${selectorBicho("¿Qué dices que es?", ui.declaracion)}
-          <button class="boton boton--primario" data-accion="pasar" ${listo ? "" : "disabled"}>Pasar</button>
-        </div>
-      </div>`;
+    return elegir(ui, carta(oferta.carta, { revelada: true }), camino + dice, selectorJugador("¿A quién la pasas?", destinos, ui.receptor), "pasar", "Pasar");
   }
 
   if (oferta.receptor === sala.tuId) {
@@ -302,6 +283,20 @@ function mesa(app) {
       <div class="jugada__info">
         ${camino}${dice}
         ${oferta.mirando ? `<p class="suave pequeno">${nombre(oferta.receptor)} la miró y la va a pasar</p>` : ""}
+      </div>
+    </div>`;
+}
+
+function elegir(ui, laCarta, encabezado, jugadores, accion, textoBoton) {
+  const listo = ui.receptor && ui.declaracion;
+  return `
+    <div class="jugada">
+      ${laCarta}
+      <div class="jugada__elegir">
+        ${encabezado}
+        ${jugadores}
+        ${selectorBicho("¿Qué dices que es?", ui.declaracion)}
+        <button class="boton boton--primario" data-accion="${accion}" ${listo ? "" : "disabled"}>${textoBoton}</button>
       </div>
     </div>`;
 }
@@ -410,7 +405,7 @@ function chat(app) {
 
 function panelVoz(app, voz) {
   const { sala, ui } = app;
-  const enVoz = sala.enVoz ?? [];
+  const enVoz = sala.enVoz;
   const nombre = (id) => limpiar(sala.miembros.find((m) => m.id === id)?.nombre ?? id);
   if (!voz.activa) {
     return `
