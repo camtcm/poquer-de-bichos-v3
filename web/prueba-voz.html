@@ -9,7 +9,6 @@
   <link rel="stylesheet" href="css/estilos.css">
   <style>
     .prueba { max-width: 420px; margin: 0 auto; padding-top: 12vh; display: grid; gap: 16px; align-content: start; justify-items: center; text-align: center; }
-    .prueba a { color: var(--color-tinta-suave); }
     .resultado { font-family: var(--fuente-titulos); font-size: 1.4rem; font-weight: 600; }
     .bien { color: var(--color-verdad); }
     .regular { color: var(--color-aviso); }
@@ -19,21 +18,14 @@
 <body>
   <main id="app" class="prueba">
     <h1>Prueba de voz</h1>
-    <p class="suave">Revisa si la voz funciona en la red donde estás.</p>
-    <button class="boton boton--primario" id="probar">Probar</button>
-    <p class="resultado" id="resultado"></p>
-    <a href="/">Volver al juego</a>
+    <p class="resultado suave" id="resultado">Probando…</p>
   </main>
   <script type="module">
     const ESPERA = 6000; // ms buscando caminos
-    const boton = document.getElementById("probar");
     const resultado = document.getElementById("resultado");
 
-    boton.onclick = async () => {
-      boton.disabled = true;
-      resultado.className = "resultado suave";
-      resultado.textContent = "Probando…";
-
+    // se prueba sola al abrir la página
+    (async () => {
       // pregunta a los servidores STUN y TURN qué caminos hay (no usa el micrófono)
       const { iceServers } = await fetch("/voz/servidores").then((r) => r.json());
       const pc = new RTCPeerConnection({ iceServers });
@@ -52,8 +44,10 @@
           : ["mal", "✗ La voz no funciona en esta red"];
       resultado.className = `resultado ${clase}`;
       resultado.textContent = texto;
-      boton.disabled = false;
-    };
+    })().catch(() => {
+      resultado.className = "resultado mal";
+      resultado.textContent = "✗ No se pudo hacer la prueba";
+    });
   </script>
 </body>
 </html>
