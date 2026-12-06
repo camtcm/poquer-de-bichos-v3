@@ -338,7 +338,11 @@ function resultado(partida, ui, nombre, quien) {
       <div class="jugada__info">
         <p class="jugada__camino">${quien(r.oferente)} → ${quien(r.receptor)}</p>
         <p class="globo">dijo ${dicho(r.declaracion)}</p>
-        <p class="pequeno">${nombre(r.receptor)} ${r.acerto ? "acertó ✓" : "falló ✗"} · <strong>${nombre(r.penalizado)}</strong> se la queda</p>
+        <p class="pequeno">${
+          r.acerto
+            ? `${nombre(r.receptor)} acertó, <strong>${nombre(r.penalizado)}</strong> se queda la carta`
+            : `${nombre(r.receptor)} falló y se queda la carta`
+        }</p>
       </div>
     </div>`;
 }
