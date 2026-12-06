@@ -73,6 +73,11 @@ Se usa **ExpressTURN** (plan gratis, 1,000 GB al mes), con estas variables de en
 | `TURN_USUARIO` | usuario del panel de ExpressTURN |
 | `TURN_CLAVE` | contraseña del panel de ExpressTURN |
 
+`TURN_URLS` lleva dos direcciones del mismo servidor separadas por una coma: la primera usa UDP
+(menos retraso) y la segunda TCP (para redes que bloquean UDP). Es la dirección del plan gratis y
+no cambia; `TURN_USUARIO` y `TURN_CLAVE` sí son de cada cuenta: quien publique su propia copia
+debe crear su cuenta en ExpressTURN y poner sus datos.
+
 Sin estas variables (por ejemplo, en local) la voz funciona dentro de la misma red.
 
 ### Probar
